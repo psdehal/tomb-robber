@@ -261,9 +261,10 @@ export class Player {
   _equipWeaponMesh() {
     if (this.weaponMeshGroup) this.rightArm.remove(this.weaponMeshGroup);
     this.weaponMeshGroup = createWeaponMesh(this.weapon.type);
-    // weapon extends forward from the hand — blade pointing ahead
+    // weapon extends forward from the hand — sharp edge facing player
     this.weaponMeshGroup.position.set(0.05, -0.5, 0.1);
-    this.weaponMeshGroup.rotation.x = Math.PI / 2; // point forward, blade out
+    this.weaponMeshGroup.rotation.x = Math.PI / 2;
+    this.weaponMeshGroup.rotation.y = Math.PI; // flip so edge faces player
     this.rightArm.add(this.weaponMeshGroup);
   }
 
