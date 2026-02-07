@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Pyramid Robberys</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;color:#fff;user-select:none;}
+canvas{display:block;}
+#game-container{position:fixed;top:0;left:0;width:100%;height:100%;}
+
+/* ── Menu ── */
+#menu-screen{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,#1a0f00 0%,#3d2200 40%,#6b4400 100%);z-index:100;}
+#menu-screen h1{font-size:3.2rem;letter-spacing:0.15em;color:#f0c050;text-shadow:0 0 30px #f0a02088,0 4px 8px #00000088;margin-bottom:0.3em;}
+#menu-screen .subtitle{font-size:1rem;color:#c8a050;margin-bottom:2em;letter-spacing:0.3em;text-transform:uppercase;}
+.menu-btn{display:block;width:220px;padding:14px 0;margin:8px;font-size:1.1rem;font-weight:700;letter-spacing:0.1em;border:2px solid #f0c050;background:transparent;color:#f0c050;cursor:pointer;transition:all .2s;}
+.menu-btn:hover{background:#f0c050;color:#1a0f00;}
+.menu-btn:disabled{opacity:0.4;cursor:default;}
+#party-panel{display:none;margin-top:1em;text-align:center;}
+#party-panel input{padding:8px 12px;font-size:1.1rem;width:160px;text-align:center;background:#1a0f00;border:1px solid #f0c050;color:#f0c050;letter-spacing:0.2em;}
+#party-panel .menu-btn{width:160px;margin:8px auto;}
+
+/* ── HUD ── */
+#hud{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10;display:none;}
+#health-bar-container{position:absolute;top:16px;left:16px;width:200px;height:22px;background:#33221188;border:2px solid #f0c050;border-radius:4px;overflow:hidden;}
+#health-bar{width:100%;height:100%;background:linear-gradient(90deg,#cc2222,#ff4444);transition:width .25s;}
+#health-text{position:absolute;top:16px;left:16px;width:200px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;text-shadow:0 1px 3px #000;}
+#dash-container{position:absolute;top:46px;left:16px;display:flex;gap:6px;}
+.dash-pip{width:18px;height:18px;border:2px solid #50a0f0;border-radius:50%;background:#50a0f0;transition:background .3s;}
+.dash-pip.empty{background:transparent;}
+#weapon-display{position:absolute;bottom:16px;left:16px;padding:8px 16px;background:#1a0f0088;border:1px solid #f0c050;border-radius:4px;font-size:0.85rem;color:#f0c050;}
+#money-display{position:absolute;top:16px;right:160px;padding:6px 14px;background:#1a0f0088;border:1px solid #f0c050;border-radius:4px;font-size:0.85rem;color:#f0c050;}
+#interact-prompt{position:absolute;bottom:50%;left:50%;transform:translate(-50%,60px);padding:10px 24px;background:#1a0f00cc;border:1px solid #f0c050;border-radius:6px;font-size:1rem;color:#f0c050;display:none;pointer-events:none;animation:promptPulse 1.5s infinite;}
+@keyframes promptPulse{0%,100%{opacity:1;}50%{opacity:.6;}}
+#boss-bar-container{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);width:400px;max-width:80%;height:18px;background:#33221188;border:2px solid #cc3333;border-radius:4px;overflow:hidden;display:none;}
+#boss-bar{width:100%;height:100%;background:linear-gradient(90deg,#aa0000,#ff2222);transition:width .25s;}
+#boss-name{position:absolute;bottom:102px;left:50%;transform:translateX(-50%);font-size:.85rem;color:#ff6666;text-shadow:0 1px 4px #000;display:none;}
+
+/* ── Minimap ── */
+#minimap{position:fixed;top:12px;right:12px;width:140px;height:140px;border:2px solid #f0c050;border-radius:4px;background:#1a0f00cc;z-index:11;display:none;}
+
+/* ── Quiz ── */
+#quiz-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:#000000cc;display:none;z-index:200;align-items:center;justify-content:center;}
+#quiz-container{background:#1a0f00;border:2px solid #f0c050;border-radius:12px;padding:32px;max-width:500px;width:90%;text-align:center;}
+#quiz-title{font-size:1.4rem;color:#f0c050;margin-bottom:4px;}
+#quiz-progress{font-size:0.85rem;color:#c8a050;margin-bottom:16px;}
+#quiz-timer{font-size:2rem;color:#ff4444;font-weight:700;margin-bottom:16px;}
+#quiz-question{font-size:1.05rem;margin-bottom:20px;line-height:1.5;}
+#quiz-answers{display:flex;flex-direction:column;gap:10px;}
+.quiz-btn{padding:12px;font-size:0.95rem;background:transparent;border:2px solid #f0c050;color:#f0c050;cursor:pointer;border-radius:6px;transition:all .15s;}
+.quiz-btn:hover{background:#f0c050;color:#1a0f00;}
+.quiz-btn.correct{background:#22aa44;border-color:#22aa44;color:#fff;}
+.quiz-btn.wrong{background:#aa2222;border-color:#aa2222;color:#fff;}
+
+/* ── Result screens ── */
+#death-screen,#victory-screen{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:200;flex-direction:column;align-items:center;justify-content:center;background:#000000dd;}
+#death-screen h2{font-size:2.4rem;color:#ff4444;margin-bottom:.5em;}
+#victory-screen h2{font-size:2.4rem;color:#f0c050;margin-bottom:.5em;}
+.result-text{font-size:1rem;color:#ccc;margin-bottom:1.5em;text-align:center;line-height:1.6;}
+.result-btn{padding:14px 40px;font-size:1.1rem;font-weight:700;border:2px solid #f0c050;background:transparent;color:#f0c050;cursor:pointer;border-radius:6px;transition:all .2s;}
+.result-btn:hover{background:#f0c050;color:#1a0f00;}
+
+/* ── Crosshair ── */
+#crosshair{position:fixed;top:50%;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#f0c05088;border-radius:50%;z-index:9;display:none;pointer-events:none;}
+</style>
+</head>
+<body>
+
+<div id="game-container"></div>
+<div id="crosshair"></div>
+
+<!-- Menu -->
+<div id="menu-screen">
+  <h1>PYRAMID ROBBERYS</h1>
+  <div class="subtitle">Explore &bull; Fight &bull; Survive</div>
+  <button class="menu-btn" id="btn-solo">Solo</button>
+  <button class="menu-btn" id="btn-party">Party</button>
+  <div id="party-panel">
+    <p style="margin-bottom:8px;color:#c8a050;">Enter or create a 5-digit code:</p>
+    <input id="party-code" maxlength="5" placeholder="00000"/>
+    <button class="menu-btn" id="btn-join">Join / Create</button>
+    <p style="margin-top:8px;font-size:.8rem;color:#887744;">Party mode coming soon</p>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="health-bar-container"><div id="health-bar"></div></div>
+  <div id="health-text">20 / 20</div>
+  <div id="dash-container">
+    <div class="dash-pip" id="dash0"></div>
+    <div class="dash-pip" id="dash1"></div>
+    <div class="dash-pip" id="dash2"></div>
+  </div>
+  <div id="weapon-display">Steel Sword</div>
+  <div id="money-display">Gold: 0</div>
+  <div id="interact-prompt">Press E to pick up</div>
+  <div id="boss-name">ANCIENT MUMMY</div>
+  <div id="boss-bar-container"><div id="boss-bar"></div></div>
+</div>
+
+<!-- Minimap -->
+<canvas id="minimap" width="140" height="140"></canvas>
+
+<!-- Quiz -->
+<div id="quiz-overlay">
+  <div id="quiz-container">
+    <div id="quiz-title">TRIAL OF KNOWLEDGE</div>
+    <div id="quiz-progress">Question 1 / 3</div>
+    <div id="quiz-timer">20</div>
+    <div id="quiz-question">Loading...</div>
+    <div id="quiz-answers"></div>
+  </div>
+</div>
+
+<!-- Death -->
+<div id="death-screen">
+  <h2>YOU HAVE FALLEN</h2>
+  <p class="result-text" id="death-text">You lost your gold and equipment.</p>
+  <button class="result-btn" id="btn-retry">Try Again</button>
+</div>
+
+<!-- Victory -->
+<div id="victory-screen">
+  <h2>PYRAMID CONQUERED!</h2>
+  <p class="result-text" id="victory-text">You defeated the Ancient Mummy!</p>
+  <button class="result-btn" id="btn-play-again">Play Again</button>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
