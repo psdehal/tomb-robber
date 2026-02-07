@@ -63,6 +63,20 @@ canvas{display:block;}
 
 /* ── Crosshair ── */
 #crosshair{position:fixed;top:50%;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#f0c05088;border-radius:50%;z-index:9;display:none;pointer-events:none;}
+
+/* ── Test Mode ── */
+#test-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#1a0f00ee;border:2px solid #44ff44;border-radius:12px;padding:24px 32px;z-index:300;display:none;min-width:280px;text-align:center;}
+#test-panel h2{font-size:1.4rem;color:#44ff44;margin-bottom:4px;letter-spacing:0.1em;}
+#test-panel .test-subtitle{font-size:0.75rem;color:#88aa88;margin-bottom:16px;}
+#test-panel .test-status{font-size:0.8rem;color:#44ff44;margin-bottom:12px;padding:6px;background:#22440033;border:1px solid #44ff4444;border-radius:4px;}
+.weapon-list{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;}
+.weapon-btn{padding:10px 16px;font-size:0.85rem;background:transparent;border:2px solid #44ff44;color:#44ff44;cursor:pointer;border-radius:6px;transition:all .15s;text-align:left;display:flex;justify-content:space-between;}
+.weapon-btn:hover{background:#44ff44;color:#1a0f00;}
+.weapon-btn.equipped{background:#44ff4433;border-color:#88ffaa;}
+.weapon-btn .weapon-stats{font-size:0.7rem;opacity:0.7;}
+#test-close{margin-top:14px;padding:8px 24px;font-size:0.85rem;background:transparent;border:2px solid #888;color:#888;cursor:pointer;border-radius:6px;transition:all .15s;}
+#test-close:hover{background:#888;color:#1a0f00;}
+#test-indicator{position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:4px 16px;background:#44ff4422;border:1px solid #44ff44;border-radius:4px;font-size:0.75rem;color:#44ff44;z-index:15;display:none;pointer-events:none;letter-spacing:0.15em;}
 </style>
 </head>
 <body>
@@ -127,6 +141,16 @@ canvas{display:block;}
   <p class="result-text" id="victory-text">You defeated the Ancient Mummy!</p>
   <button class="result-btn" id="btn-play-again">Play Again</button>
 </div>
+
+<!-- Test Mode -->
+<div id="test-panel">
+  <h2>TEST MODE</h2>
+  <div class="test-subtitle">Press L to toggle</div>
+  <div class="test-status">IMMORTAL &bull; FULL MAP</div>
+  <div class="weapon-list" id="weapon-list"></div>
+  <button id="test-close">Close (L)</button>
+</div>
+<div id="test-indicator">TEST MODE</div>
 
 <script type="module" src="/src/main.js"></script>
 </body>

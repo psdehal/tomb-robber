@@ -83,6 +83,14 @@ export class Game {
     // current room tracking for spawning
     this._lastRoom = null;
     this._bossActivated = false;
+
+    // test mode
+    this.testMode = false;
+    this._testPanel = document.getElementById('test-panel');
+    this._testIndicator = document.getElementById('test-indicator');
+    this._testPanelOpen = false;
+    this._buildTestPanel();
+    document.getElementById('test-close').addEventListener('click', () => this._toggleTestPanel());
   }
 
   /* ── Input ── */
@@ -94,6 +102,7 @@ export class Game {
       if (this.state === 'playing') {
         if (e.code === 'KeyQ') this.player.tryDash();
         if (e.code === 'KeyE') this._tryInteract();
+        if (e.code === 'KeyL') this._toggleTestPanel();
       }
     });
 
@@ -137,6 +146,12 @@ export class Game {
   startGame(mode) {
     // clean previous run
     this._cleanup();
+
+    // reset test mode
+    this.testMode = false;
+    this._testPanelOpen = false;
+    this._testPanel.style.display = 'none';
+    this._testIndicator.style.display = 'none';
 
     this.state = 'playing';
     this._processedDeaths.clear();
@@ -220,6 +235,13 @@ export class Game {
       return;
     }
 
+    // pause gameplay when test panel is open
+    if (this._testPanelOpen) {
+      this.clock.getDelta(); // consume delta so it doesn't spike when closing
+      this.renderer.render(this.scene, this.orbitCam.camera);
+      return;
+    }
+
     const dt = Math.min(this.clock.getDelta(), 0.05); // cap delta
 
     // player update
@@ -254,7 +276,12 @@ export class Game {
 
     // traps
     const trapDmg = this.traps.update(dt, this.player.mesh.position);
-    if (trapDmg > 0) this.player.takeDamage(trapDmg);
+    if (trapDmg > 0 && !this.testMode) this.player.takeDamage(trapDmg);
+
+    // test mode — keep health full
+    if (this.testMode && this.player) {
+      this.player.health = this.player.maxHp;
+    }
 
     // combat
     this.combat.update(dt);
@@ -330,5 +357,62 @@ export class Game {
     this.victoryScreen.style.display = 'flex';
     this.hud.hide();
     this.minimap.hide();
+  }
+
+  /* ── Test Mode ── */
+
+  _buildTestPanel() {
+    const list = document.getElementById('weapon-list');
+    list.innerHTML = '';
+    for (const [key, wep] of Object.entries(CONFIG.WEAPONS)) {
+      const btn = document.createElement('button');
+      btn.className = 'weapon-btn';
+      btn.dataset.key = key;
+      btn.innerHTML = `<span>${wep.name}</span><span class="weapon-stats">DMG ${wep.damage} &bull; SPD ${wep.speed} &bull; RNG ${wep.range}</span>`;
+      btn.addEventListener('click', () => {
+        if (!this.player) return;
+        this.player.equipWeapon(key);
+        this._updateTestButtons();
+      });
+      list.appendChild(btn);
+    }
+  }
+
+  _updateTestButtons() {
+    const btns = document.querySelectorAll('.weapon-btn');
+    btns.forEach(btn => {
+      btn.classList.toggle('equipped', btn.dataset.key === this.player?.weaponKey);
+    });
+  }
+
+  _toggleTestPanel() {
+    if (this.state !== 'playing') return;
+
+    if (!this._testPanelOpen) {
+      // open panel — enable test mode
+      this.testMode = true;
+      this._testPanelOpen = true;
+      this._testPanel.style.display = 'block';
+      this._testIndicator.style.display = 'block';
+      this._updateTestButtons();
+
+      // reveal full map
+      if (this.dungeon) {
+        for (const row of this.dungeon.grid) {
+          for (const room of row) {
+            if (room) room.explored = true;
+          }
+        }
+      }
+
+      // heal to full
+      if (this.player) {
+        this.player.health = this.player.maxHp;
+      }
+    } else {
+      // close panel (test mode stays on)
+      this._testPanelOpen = false;
+      this._testPanel.style.display = 'none';
+    }
   }
 }
