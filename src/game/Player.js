@@ -89,13 +89,13 @@ export class Player {
     this.weaponMeshGroup = null;
     this._equipWeaponMesh();
 
-    // shield mesh — attached to left arm
+    // shield mesh — strapped to left forearm
     this.shieldMesh = this._buildShield();
-    this.shieldMesh.position.set(0, -0.35, 0.15);
-    this.shieldMesh.rotation.x = Math.PI / 2;
+    this.shieldMesh.position.set(0.04, -0.34, 0.14);
+    this.shieldMesh.rotation.y = 0.15;
     this.leftArm.add(this.shieldMesh);
 
-    // left arm extends forward to hold shield out
+    // left arm guard position
     this.leftArm.rotation.x = -0.7;
   }
 
@@ -1351,34 +1351,34 @@ export class Player {
   _buildShield() {
     const g = new THREE.Group();
     const M = (c) => pixelMat(c, 'metal');
-    // shield body
+    // shield body — centered in group, flat face points +Z
     const shieldBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 0.3, 0.1, 6),
+      new THREE.CylinderGeometry(0.32, 0.28, 0.08, 6),
       M(CONFIG.COLOR_PLAYER_ARMOR_LIGHT)
     );
-    shieldBody.position.set(0, -0.1, 0.3);
+    shieldBody.rotation.x = Math.PI / 2;
     g.add(shieldBody);
     // shield rim
     const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.35, 0.02, 3, 6),
+      new THREE.TorusGeometry(0.32, 0.02, 3, 6),
       M(CONFIG.COLOR_PLAYER_METAL)
     );
-    rim.position.set(0, -0.1, 0.34);
+    rim.position.z = 0.03;
     g.add(rim);
     // shield emblem (red diamond)
     const emblem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.08, 0),
+      new THREE.OctahedronGeometry(0.07, 0),
       M(CONFIG.COLOR_PLAYER_ACCENT)
     );
-    emblem.position.set(0, -0.08, 0.36);
+    emblem.position.z = 0.05;
     emblem.rotation.z = Math.PI / 4;
     g.add(emblem);
     // center boss (metal nub)
     const boss = new THREE.Mesh(
-      new THREE.SphereGeometry(0.04, 5, 4),
+      new THREE.SphereGeometry(0.035, 5, 4),
       M(0x88aacc)
     );
-    boss.position.set(0, -0.08, 0.37);
+    boss.position.z = 0.06;
     g.add(boss);
     return g;
   }
@@ -1422,8 +1422,8 @@ export class Player {
     this._equipWeaponMesh();
     // re-attach shield
     this.shieldMesh = this._buildShield();
-    this.shieldMesh.position.set(0, -0.35, 0.15);
-    this.shieldMesh.rotation.x = Math.PI / 2;
+    this.shieldMesh.position.set(0.04, -0.34, 0.14);
+    this.shieldMesh.rotation.y = 0.15;
     this.leftArm.add(this.shieldMesh);
     this.leftArm.rotation.x = -0.7;
   }
