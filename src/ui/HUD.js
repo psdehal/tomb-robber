@@ -33,7 +33,7 @@ export class HUD {
     }
 
     // weapon
-    this.weaponDisplay.textContent = player.weapon.name;
+    this.weaponDisplay.textContent = `${player.weapon.name} | ${player.armor.name}`;
 
     // money
     this.moneyDisplay.textContent = `Gold: ${player.money}`;
@@ -45,6 +45,7 @@ export class HUD {
     if (boss && boss.alive && boss.active) {
       this.bossBarContainer.style.display = 'block';
       this.bossName.style.display = 'block';
+      this.bossName.textContent = boss.name || 'BOSS';
       this.bossBar.style.width = (boss.getHpRatio() * 100) + '%';
     } else {
       this.bossBarContainer.style.display = 'none';

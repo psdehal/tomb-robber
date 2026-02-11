@@ -17,13 +17,13 @@ export class Minimap {
     this.visible = false;
   }
 
-  update(dungeon, player) {
+  update(dungeon, player, testMode) {
     if (!this.visible) return;
 
     const ctx = this.ctx;
     const C = CONFIG.MINIMAP_CELL;
-    const W = CONFIG.GRID_W;
-    const H = CONFIG.GRID_H;
+    const W = dungeon.grid[0] ? dungeon.grid[0].length : CONFIG.GRID_W;
+    const H = dungeon.grid.length;
 
     // resize canvas to fit
     const cw = W * C + 8;
@@ -90,6 +90,25 @@ export class Minimap {
             case 'miniboss': ctx.fillText('M', cx, cy); break;
             case 'boss':     ctx.fillText('B', cx, cy); break;
             case 'entrance': ctx.fillText('E', cx, cy); break;
+          }
+        }
+      }
+    }
+
+    // test mode — boss room indicator (pulsing red border)
+    if (testMode) {
+      const pulse = Math.sin(Date.now() * 0.005) * 0.5 + 0.5;
+      const alpha = (0.5 + pulse * 0.5).toFixed(2);
+      ctx.strokeStyle = `rgba(255, 50, 50, ${alpha})`;
+      ctx.lineWidth = 2;
+      for (let gy = 0; gy < H; gy++) {
+        for (let gx = 0; gx < W; gx++) {
+          const room = dungeon.grid[gy] && dungeon.grid[gy][gx];
+          if (!room) continue;
+          if (room.type === 'boss' || room.type === 'sobek_boss') {
+            const x = 4 + gx * C;
+            const y = 4 + gy * C;
+            ctx.strokeRect(x, y, C, C);
           }
         }
       }

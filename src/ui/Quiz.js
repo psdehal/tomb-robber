@@ -20,11 +20,15 @@ export class Quiz {
     this.answered = false;
   }
 
-  show(callback) {
+  show(callback, opts) {
     this.onComplete = callback;
     this.current = 0;
     this.correct = 0;
-    this.timeLeft = CONFIG.QUIZ_TIME_LIMIT;
+    this.total = (opts && opts.count) || CONFIG.QUIZ_QUESTIONS_COUNT;
+    this.timeLeft = (opts && opts.time) || CONFIG.QUIZ_TIME_LIMIT;
+    this.requiredCorrect = (opts && opts.requiredCorrect) || this.total;
+    if (opts && opts.title) this.title.textContent = opts.title;
+    else this.title.textContent = 'Quiz Time!';
     this.overlay.style.display = 'flex';
 
     // pick random questions
@@ -85,7 +89,7 @@ export class Quiz {
     setTimeout(() => {
       this.current++;
       if (this.current >= this.total) {
-        this._finish(this.correct >= this.total);
+        this._finish(this.correct >= this.requiredCorrect);
       } else {
         this._showQuestion();
       }

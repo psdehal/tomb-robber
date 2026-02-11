@@ -64,6 +64,21 @@ canvas{display:block;}
 /* ── Crosshair ── */
 #crosshair{position:fixed;top:50%;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#f0c05088;border-radius:50%;z-index:9;display:none;pointer-events:none;}
 
+/* ── Shop ── */
+#shop-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:#000000cc;display:none;z-index:200;align-items:center;justify-content:center;}
+#shop-container{background:#1a0f00;border:2px solid #f0c050;border-radius:12px;padding:28px 36px;max-width:420px;width:90%;text-align:center;}
+#shop-name{font-size:1.4rem;color:#f0c050;margin-bottom:4px;letter-spacing:0.1em;}
+#shop-gold{font-size:0.9rem;color:#c8a050;margin-bottom:16px;}
+#shop-items{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;}
+.shop-item{padding:12px 16px;background:transparent;border:2px solid #f0c050;color:#f0c050;cursor:pointer;border-radius:6px;text-align:left;transition:all .15s;}
+.shop-item:hover:not(:disabled){background:#f0c050;color:#1a0f00;}
+.shop-item:disabled{opacity:0.35;cursor:default;}
+.shop-item-name{font-size:0.95rem;font-weight:700;}
+.shop-item-desc{font-size:0.75rem;opacity:0.7;margin-top:2px;}
+.shop-item-cost{font-size:0.8rem;margin-top:4px;font-weight:700;}
+#shop-close{margin-top:14px;padding:8px 24px;font-size:0.85rem;background:transparent;border:2px solid #888;color:#888;cursor:pointer;border-radius:6px;transition:all .15s;}
+#shop-close:hover{background:#888;color:#1a0f00;}
+
 /* ── Test Mode ── */
 #test-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#1a0f00ee;border:2px solid #44ff44;border-radius:12px;padding:24px 32px;z-index:300;display:none;min-width:280px;text-align:center;}
 #test-panel h2{font-size:1.4rem;color:#44ff44;margin-bottom:4px;letter-spacing:0.1em;}
@@ -77,6 +92,54 @@ canvas{display:block;}
 #test-close{margin-top:14px;padding:8px 24px;font-size:0.85rem;background:transparent;border:2px solid #888;color:#888;cursor:pointer;border-radius:6px;transition:all .15s;}
 #test-close:hover{background:#888;color:#1a0f00;}
 #test-indicator{position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:4px 16px;background:#44ff4422;border:1px solid #44ff44;border-radius:4px;font-size:0.75rem;color:#44ff44;z-index:15;display:none;pointer-events:none;letter-spacing:0.15em;}
+
+/* ── Sobek Dialogue ── */
+#sobek-dialogue{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:250;align-items:center;justify-content:center;background:#000000aa;pointer-events:none;}
+#sobek-dialogue .sobek-text{font-size:1.6rem;color:#44ff88;text-shadow:0 0 20px #22ff6688,0 0 40px #00aa4444;text-align:center;max-width:600px;line-height:1.6;letter-spacing:0.05em;animation:sobekFade 0.8s ease-out;}
+@keyframes sobekFade{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── Sobek Ability Popup ── */
+#sobek-popup{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:260;align-items:center;justify-content:center;background:#000000cc;}
+#sobek-popup-inner{background:linear-gradient(180deg,#0a2a10,#1a0f00);border:2px solid #44ff88;border-radius:12px;padding:28px 36px;max-width:520px;width:90%;text-align:center;}
+#sobek-popup h2{font-size:1.4rem;color:#44ff88;margin-bottom:12px;letter-spacing:0.1em;}
+#sobek-popup .sobek-ability{text-align:left;padding:10px 14px;margin:8px 0;background:#44ff8811;border:1px solid #44ff8844;border-radius:6px;font-size:0.9rem;color:#ccffcc;line-height:1.5;}
+#sobek-popup .sobek-ability .key{display:inline-block;background:#44ff88;color:#0a2a10;padding:2px 8px;border-radius:3px;font-weight:700;font-size:0.85rem;margin-right:4px;}
+#sobek-popup-close{margin-top:14px;padding:10px 32px;font-size:1rem;font-weight:700;background:#44ff88;color:#0a2a10;border:none;border-radius:6px;cursor:pointer;transition:all .15s;}
+#sobek-popup-close:hover{background:#66ffaa;transform:scale(1.05);}
+
+/* ── Sobek Ability HUD ── */
+#sobek-abilities{position:absolute;bottom:16px;right:16px;display:none;gap:8px;pointer-events:none;}
+.sobek-ability-pip{padding:6px 12px;background:#0a2a1088;border:1px solid #44ff88;border-radius:4px;font-size:0.75rem;color:#44ff88;}
+.sobek-ability-pip.on-cooldown{opacity:0.4;border-color:#44ff8844;}
+
+/* ── Anubis Dialogue ── */
+#anubis-dialogue{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:250;align-items:center;justify-content:center;background:#000000aa;pointer-events:none;}
+#anubis-dialogue .anubis-text{font-size:1.6rem;color:#ddaa33;text-shadow:0 0 20px #ffcc0088,0 0 40px #aa880044;text-align:center;max-width:600px;line-height:1.6;letter-spacing:0.05em;animation:anubisFade 0.8s ease-out;}
+@keyframes anubisFade{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── Anubis Ability Popup ── */
+#anubis-popup{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:260;align-items:center;justify-content:center;background:#000000cc;}
+#anubis-popup-inner{background:linear-gradient(180deg,#1a0a00,#1a0f00);border:2px solid #ddaa33;border-radius:12px;padding:28px 36px;max-width:520px;width:90%;text-align:center;}
+#anubis-popup h2{font-size:1.4rem;color:#ddaa33;margin-bottom:12px;letter-spacing:0.1em;}
+#anubis-popup .anubis-ability{text-align:left;padding:10px 14px;margin:8px 0;background:#ddaa3311;border:1px solid #ddaa3344;border-radius:6px;font-size:0.9rem;color:#ffddaa;line-height:1.5;}
+#anubis-popup .anubis-ability .key{display:inline-block;background:#ddaa33;color:#1a0a00;padding:2px 8px;border-radius:3px;font-weight:700;font-size:0.85rem;margin-right:4px;}
+#anubis-popup-close{margin-top:14px;padding:10px 32px;font-size:1rem;font-weight:700;background:#ddaa33;color:#1a0a00;border:none;border-radius:6px;cursor:pointer;transition:all .15s;}
+#anubis-popup-close:hover{background:#ffcc44;transform:scale(1.05);}
+
+/* ── Anubis Ability HUD ── */
+#anubis-abilities{position:absolute;bottom:42px;right:16px;display:none;gap:8px;pointer-events:none;}
+.anubis-ability-pip{padding:6px 12px;background:#1a0a0088;border:1px solid #ddaa33;border-radius:4px;font-size:0.75rem;color:#ddaa33;}
+.anubis-ability-pip.on-cooldown{opacity:0.4;border-color:#ddaa3344;}
+
+/* ── Cookie Banner ── */
+#cookie-banner{position:fixed;bottom:0;left:0;width:100%;background:#222;border-top:2px solid #8b6914;padding:18px 24px;display:none;z-index:250;align-items:center;justify-content:space-between;gap:16px;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;box-shadow:0 -4px 20px #00000088;}
+#cookie-banner .cookie-text{flex:1;font-size:0.95rem;color:#ddd;line-height:1.4;}
+#cookie-banner .cookie-text span{color:#f0c050;font-weight:700;}
+#cookie-banner .cookie-icon{font-size:2rem;flex-shrink:0;}
+#cookie-accept{padding:12px 28px;font-size:1rem;font-weight:700;background:#f0c050;color:#1a0f00;border:none;border-radius:6px;cursor:pointer;transition:all .15s;flex-shrink:0;letter-spacing:0.05em;}
+#cookie-accept:hover{background:#ffd866;transform:scale(1.05);}
+#cookie-decline{padding:10px 20px;font-size:0.85rem;background:transparent;border:1px solid #666;color:#888;border-radius:6px;cursor:pointer;transition:all .15s;flex-shrink:0;}
+#cookie-decline:hover{border-color:#aaa;color:#ccc;}
 </style>
 </head>
 <body>
@@ -112,6 +175,14 @@ canvas{display:block;}
   <div id="interact-prompt">Press E to pick up</div>
   <div id="boss-name">ANCIENT MUMMY</div>
   <div id="boss-bar-container"><div id="boss-bar"></div></div>
+  <div id="sobek-abilities">
+    <div class="sobek-ability-pip" id="sobek-mount-pip">Z Mount</div>
+    <div class="sobek-ability-pip" id="sobek-summon-pip">X Summon</div>
+  </div>
+  <div id="anubis-abilities">
+    <div class="anubis-ability-pip" id="anubis-earthquake-pip">C Earthquake</div>
+    <div class="anubis-ability-pip" id="anubis-scream-pip">V Scream</div>
+  </div>
 </div>
 
 <!-- Minimap -->
@@ -142,6 +213,16 @@ canvas{display:block;}
   <button class="result-btn" id="btn-play-again">Play Again</button>
 </div>
 
+<!-- Shop -->
+<div id="shop-overlay">
+  <div id="shop-container">
+    <div id="shop-name">Shop</div>
+    <div id="shop-gold">Your Gold: 0</div>
+    <div id="shop-items"></div>
+    <button id="shop-close">Close (E)</button>
+  </div>
+</div>
+
 <!-- Test Mode -->
 <div id="test-panel">
   <h2>TEST MODE</h2>
@@ -151,6 +232,44 @@ canvas{display:block;}
   <button id="test-close">Close (L)</button>
 </div>
 <div id="test-indicator">TEST MODE</div>
+
+<!-- Cookie Banner -->
+<div id="cookie-banner">
+  <div class="cookie-icon">&#127850;</div>
+  <div class="cookie-text">This dungeon uses <span>cookies</span> to enhance your experience. By accepting, you agree to receive delicious healing cookies (+7 HP).</div>
+  <button id="cookie-decline">Decline</button>
+  <button id="cookie-accept">Accept Cookies</button>
+</div>
+
+<!-- Sobek Dialogue Overlay -->
+<div id="sobek-dialogue">
+  <div class="sobek-text" id="sobek-text"></div>
+</div>
+
+<!-- Sobek Ability Popup -->
+<div id="sobek-popup">
+  <div id="sobek-popup-inner">
+    <h2>THE SECRET NAME OF SOBEK</h2>
+    <div class="sobek-ability"><span class="key">Z</span> <strong>Crocodile Mount</strong> — Hold Z to ride a crocodile at 2x speed. 8 second cooldown after releasing.</div>
+    <div class="sobek-ability"><span class="key">X</span> <strong>Summon Crocodiles</strong> — Press X to summon 2 crocodiles that attack enemies for 40 seconds. 20 second cooldown.</div>
+    <button id="sobek-popup-close">Continue</button>
+  </div>
+</div>
+
+<!-- Anubis Dialogue Overlay -->
+<div id="anubis-dialogue">
+  <div class="anubis-text" id="anubis-text"></div>
+</div>
+
+<!-- Anubis Ability Popup -->
+<div id="anubis-popup">
+  <div id="anubis-popup-inner">
+    <h2>THE SECRET NAME OF ANUBIS</h2>
+    <div class="anubis-ability"><span class="key">C</span> <strong>Earthquake</strong> — Press C to open a canyon beneath enemies. Hands pull them to their doom. 20 second cooldown.</div>
+    <div class="anubis-ability"><span class="key">V</span> <strong>Banshee Scream</strong> — Press V to unleash a devastating scream dealing 30 damage to all nearby enemies. 25 second cooldown.</div>
+    <button id="anubis-popup-close">Continue</button>
+  </div>
+</div>
 
 <script type="module" src="/src/main.js"></script>
 </body>

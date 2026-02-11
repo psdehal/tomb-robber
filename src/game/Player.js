@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { createWeaponMesh } from './Weapons.js';
+import { pixelMat } from './PixelTextures.js';
 
 const _forward = new THREE.Vector3();
 const _right   = new THREE.Vector3();
@@ -18,6 +19,8 @@ export class Player {
     this.money = 0;
     this.weaponKey = CONFIG.STARTER_WEAPON;
     this.weapon = { ...CONFIG.WEAPONS[this.weaponKey] };
+    this.armorKey = CONFIG.STARTER_ARMOR;
+    this.armor = { ...CONFIG.ARMORS[this.armorKey] };
     this.mapFragments = 0;
 
     // dash
@@ -25,6 +28,16 @@ export class Player {
     this.dashTimer = 0;        // active dash remaining
     this.dashRechargeTimer = 0;
     this.dashDir = new THREE.Vector3();
+
+    // dodge (sidestep)
+    this.dodgeTimer = 0;
+    this.dodgeCooldown = 0;
+    this.dodgeDir = new THREE.Vector3();
+    this._dodgeSide = 1; // alternates left/right
+
+    // jump
+    this.jumpVelocity = 0;
+    this.isGrounded = true;
 
     // block
     this.isBlocking = false;
@@ -47,6 +60,25 @@ export class Player {
     this._moveBlend = 0;   // 0=idle, 1=moving (smooth blend)
     this._headBob = 0;     // separate head oscillator
     this._leanAngle = 0;   // torso forward lean
+    this.bonusDamage = 0;
+    this._poisonTimer = 0;
+    this.speedMult = 1.0;
+    this._speedTimer = 0;
+
+    // Sobek abilities (unlocked after defeating Sobek)
+    this.hasSobekName = false;    // unlocked flag
+    this.mountActive = false;     // Z key held
+    this.mountCooldown = 0;       // cooldown after releasing mount
+    this.mountMesh = null;        // crocodile mount mesh
+    this.summonCooldown = 0;      // X ability cooldown
+    this.summonActive = false;    // crocs currently summoned
+    this.summonTimer = 0;         // remaining duration of summoned crocs
+    this.summonedCrocs = [];      // reference to summoned crocodile meshes
+
+    // Anubis abilities (unlocked after defeating Anubis)
+    this.hasAnubisName = false;
+    this.earthquakeCooldown = 0;
+    this.screamCooldown = 0;
 
     // build mesh
     this.mesh = this._buildMesh();
@@ -71,133 +103,307 @@ export class Player {
 
   _buildMesh() {
     const g = new THREE.Group();
-    const M = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
-    const armor     = M(CONFIG.COLOR_PLAYER_ARMOR);
-    const armorLt   = M(CONFIG.COLOR_PLAYER_ARMOR_LIGHT);
-    const armorDk   = M(CONFIG.COLOR_PLAYER_ARMOR_DARK);
-    const accent    = M(CONFIG.COLOR_PLAYER_ACCENT);
-    const visorMat  = M(CONFIG.COLOR_PLAYER_VISOR);
-    const metalTrim = M(CONFIG.COLOR_PLAYER_METAL);
+    const M = (c) => pixelMat(c, 'metal');
+    const c = this.armor.colors;
+    const armor     = M(c.armor);
+    const armorLt   = M(c.armorLight);
+    const armorDk   = M(c.armorDark);
+    const accent    = M(c.accent);
+    const visorMat  = M(c.visor);
+    const metalTrim = M(c.metal);
 
     // ── UPPER BODY GROUP (bobs during idle breathing) ──
     this.upperBody = new THREE.Group();
     g.add(this.upperBody);
 
-    // ── HELMET ──
-    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.42), armor);
+    // ── HELMET (high-detail voxel) ── ~15 pieces
+    // Main helmet shell
+    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.38), armor);
     helmet.position.y = 1.62;
     this.upperBody.add(helmet);
-    const helmetRidge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.36), armorLt);
-    helmetRidge.position.y = 1.84;
+    // Front face plate — protruding overlay
+    const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.04), armorLt);
+    facePlate.position.set(0, 1.60, 0.20);
+    this.upperBody.add(facePlate);
+    // Side panels — shaped profile
+    const sidePanelL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.30, 0.34), armorDk);
+    sidePanelL.position.set(-0.20, 1.62, 0);
+    this.upperBody.add(sidePanelL);
+    const sidePanelR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.30, 0.34), armorDk);
+    sidePanelR.position.set(0.20, 1.62, 0);
+    this.upperBody.add(sidePanelR);
+    // Brow ridge — overhanging box above visor, wider than helmet
+    const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.10), armorLt);
+    browRidge.position.set(0, 1.72, 0.16);
+    this.upperBody.add(browRidge);
+    // Central ridge running front-to-back
+    const helmetRidge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.38), armorLt);
+    helmetRidge.position.y = 1.83;
     this.upperBody.add(helmetRidge);
-    const helmetBrow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.1), metalTrim);
-    helmetBrow.position.set(0, 1.7, 0.2);
-    this.upperBody.add(helmetBrow);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.06), visorMat);
-    visor.position.set(0, 1.62, 0.23);
-    this.upperBody.add(visor);
-    const chinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.12), armorDk);
-    chinGuard.position.set(0, 1.44, 0.16);
+    // Helmet top bevel — thin lighter box on top surface
+    const helmetBevel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.32), armorLt);
+    helmetBevel.position.y = 1.80;
+    this.upperBody.add(helmetBevel);
+    // T-visor: horizontal slit
+    const visorH = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.04, 0.06), visorMat);
+    visorH.position.set(0, 1.64, 0.18);
+    this.upperBody.add(visorH);
+    // T-visor: vertical drop
+    const visorV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.06), visorMat);
+    visorV.position.set(0, 1.56, 0.18);
+    this.upperBody.add(visorV);
+    // Glowing eyes behind visor slit
+    const eyeGlow = new THREE.MeshLambertMaterial({ color: 0xff2200, emissive: 0xdd1100, emissiveIntensity: 0.9, flatShading: true });
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.03), eyeGlow);
+    eyeL.position.set(-0.08, 1.64, 0.17);
+    this.upperBody.add(eyeL);
+    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.03), eyeGlow);
+    eyeR.position.set(0.08, 1.64, 0.17);
+    this.upperBody.add(eyeR);
+    // Chin guard
+    const chinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.08, 0.12), armorDk);
+    chinGuard.position.set(0, 1.42, 0.12);
     this.upperBody.add(chinGuard);
-    const helmetAccent = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.44), accent);
-    helmetAccent.position.y = 1.54;
-    this.upperBody.add(helmetAccent);
+    // Rear neck guard — extends down behind helmet
+    const neckGuard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.06), armorDk);
+    neckGuard.position.set(0, 1.44, -0.20);
+    this.upperBody.add(neckGuard);
+    // Edge highlights — thin reflection strips (weapon-style)
+    const edgeStripL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.32, 0.008), metalTrim);
+    edgeStripL.position.set(-0.19, 1.62, 0.19);
+    this.upperBody.add(edgeStripL);
+    const edgeStripR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.32, 0.008), metalTrim);
+    edgeStripR.position.set(0.19, 1.62, 0.19);
+    this.upperBody.add(edgeStripR);
 
-    // ── TORSO ──
-    const torsoCore = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.55, 0.36), armorDk);
+    // ── TORSO (high-detail voxel) ── ~18 pieces
+    // Core torso box
+    const torsoCore = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.55, 0.44), armorDk);
     torsoCore.position.y = 1.08;
     this.upperBody.add(torsoCore);
-    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.42, 0.1), armorLt);
-    chestPlate.position.set(0, 1.12, 0.2);
+    // Front chest plate overlay — thickened
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.08), armorLt);
+    chestPlate.position.set(0, 1.12, 0.22);
     this.upperBody.add(chestPlate);
-    const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.08), armor);
-    backPlate.position.set(0, 1.12, -0.2);
+    // Pectoral split — thin vertical dark line dividing chest L/R
+    const pecSplit = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.36, 0.02), armorDk);
+    pecSplit.position.set(0, 1.14, 0.27);
+    this.upperBody.add(pecSplit);
+    // Chest panel lines — horizontal armor segment seams
+    const panelLine1 = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.015, 0.02), armorDk);
+    panelLine1.position.set(0, 1.24, 0.27);
+    this.upperBody.add(panelLine1);
+    const panelLine2 = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.015, 0.02), armorDk);
+    panelLine2.position.set(0, 1.04, 0.27);
+    this.upperBody.add(panelLine2);
+    // Back plate overlay
+    const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.06), armor);
+    backPlate.position.set(0, 1.12, -0.22);
     this.upperBody.add(backPlate);
-    const gorget = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.4), metalTrim);
-    gorget.position.y = 1.38;
+    // Back groove lines — horizontal detail
+    const backGroove1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.015, 0.02), armorDk);
+    backGroove1.position.set(0, 1.22, -0.26);
+    this.upperBody.add(backGroove1);
+    const backGroove2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.015, 0.02), armorDk);
+    backGroove2.position.set(0, 1.04, -0.26);
+    this.upperBody.add(backGroove2);
+    // Silver center stripe on front
+    const centerStripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.04), metalTrim);
+    centerStripe.position.set(0, 1.12, 0.26);
+    this.upperBody.add(centerStripe);
+    // Gorget — neck-to-torso transition piece
+    const gorget = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.40), armor);
+    gorget.position.y = 1.36;
     this.upperBody.add(gorget);
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.38), armorDk);
+    // Red collar band at neck
+    const collarBand = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.40), accent);
+    collarBand.position.y = 1.38;
+    this.upperBody.add(collarBand);
+    // Abdominal plates — segmented abdomen below chest
+    const abdPlate1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.06), armor);
+    abdPlate1.position.set(0, 0.92, 0.22);
+    this.upperBody.add(abdPlate1);
+    const abdPlate2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.06), armorDk);
+    abdPlate2.position.set(0, 0.84, 0.22);
+    this.upperBody.add(abdPlate2);
+    // Belt
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.46), armorDk);
     belt.position.y = 0.78;
     this.upperBody.add(belt);
-    const beltBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.06), accent);
-    beltBuckle.position.set(0, 0.78, 0.2);
+    // Belt buckle
+    const beltBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.06), accent);
+    beltBuckle.position.set(0, 0.78, 0.24);
     this.upperBody.add(beltBuckle);
-    const tasset = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.34), armor);
-    tasset.position.y = 0.72;
-    this.upperBody.add(tasset);
+    // Belt rivet — tiny accent detail
+    const beltRivet = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), metalTrim);
+    beltRivet.position.set(0, 0.78, 0.28);
+    this.upperBody.add(beltRivet);
+    // Tassets — hip guards flanking below belt
+    const tassetL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.12), armor);
+    tassetL.position.set(-0.18, 0.72, 0.12);
+    tassetL.rotation.z = 0.1;
+    this.upperBody.add(tassetL);
+    const tassetR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.12), armor);
+    tassetR.position.set(0.18, 0.72, 0.12);
+    tassetR.rotation.z = -0.1;
+    this.upperBody.add(tassetR);
 
-    // ── PAULDRONS ──
-    const pauldronGeo = new THREE.BoxGeometry(0.3, 0.18, 0.34);
-    const pauldronL = new THREE.Mesh(pauldronGeo, armorLt);
-    pauldronL.position.set(-0.42, 1.32, 0);
-    pauldronL.rotation.z = 0.15;
-    this.upperBody.add(pauldronL);
-    const pauldronR = new THREE.Mesh(pauldronGeo, armorLt);
-    pauldronR.position.set(0.42, 1.32, 0);
-    pauldronR.rotation.z = -0.15;
-    this.upperBody.add(pauldronR);
-    const pAccGeo = new THREE.BoxGeometry(0.3, 0.04, 0.35);
-    const pAccL = new THREE.Mesh(pAccGeo, accent);
-    pAccL.position.set(-0.42, 1.22, 0);
-    this.upperBody.add(pAccL);
-    const pAccR = new THREE.Mesh(pAccGeo, accent);
-    pAccR.position.set(0.42, 1.22, 0);
-    this.upperBody.add(pAccR);
-    const rivetGeo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+    // ── PAULDRONS (high-detail voxel) ── ~14 pieces (7 per side)
     for (const side of [-1, 1]) {
-      const rivet = new THREE.Mesh(rivetGeo, metalTrim);
-      rivet.position.set(side * 0.42, 1.38, 0.12);
-      this.upperBody.add(rivet);
+      // Base plate
+      const pauldronBase = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.12, 0.40), armorLt);
+      pauldronBase.position.set(side * 0.38, 1.28, 0);
+      pauldronBase.rotation.z = side * -0.1;
+      this.upperBody.add(pauldronBase);
+      // Upper plate
+      const pauldronUpper = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.34), armor);
+      pauldronUpper.position.set(side * 0.36, 1.38, 0);
+      this.upperBody.add(pauldronUpper);
+      // Red accent strip under pauldron
+      const pAccent = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.36), accent);
+      pAccent.position.set(side * 0.37, 1.21, 0);
+      this.upperBody.add(pAccent);
+      // Edge rim — thin box around lower pauldron edge
+      const pRim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.42), metalTrim);
+      pRim.position.set(side * 0.38, 1.22, 0);
+      this.upperBody.add(pRim);
+      // Top cap — small box on upper plate top
+      const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.16), armorLt);
+      pCap.position.set(side * 0.36, 1.44, 0);
+      this.upperBody.add(pCap);
+      // Front lip — thin protruding box on front edge
+      const pFront = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.04), armorDk);
+      pFront.position.set(side * 0.38, 1.28, 0.20);
+      this.upperBody.add(pFront);
+      // Back lip — thin protruding box on back edge
+      const pBack = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.04), armorDk);
+      pBack.position.set(side * 0.38, 1.28, -0.20);
+      this.upperBody.add(pBack);
     }
 
-    // ── LEFT ARM (shield arm) — pivots at shoulder ──
+    // ── BACK CRYSTAL (emissive glow) ── ~4 pieces
+    // Crystal mount/base
+    const crystalBase = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.04), armorDk);
+    crystalBase.position.set(0, 1.15, -0.24);
+    this.upperBody.add(crystalBase);
+    // Main crystal — slightly larger
+    const crystalMat = new THREE.MeshLambertMaterial({ color: 0x6633cc, emissive: 0x5522aa, emissiveIntensity: 0.8, flatShading: true });
+    const backCrystal = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.06), crystalMat);
+    backCrystal.position.set(0, 1.15, -0.26);
+    this.upperBody.add(backCrystal);
+    // Crystal highlight — smaller brighter inset
+    const crystalHiMat = new THREE.MeshLambertMaterial({ color: 0x8855ee, emissive: 0x7744dd, emissiveIntensity: 1.0, flatShading: true });
+    const crystalHighlight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.03), crystalHiMat);
+    crystalHighlight.position.set(0, 1.15, -0.28);
+    this.upperBody.add(crystalHighlight);
+    // Subtle purple glow light
+    const crystalGlow = new THREE.PointLight(0x6633cc, 0.15, 2);
+    crystalGlow.position.set(0, 1.15, -0.30);
+    this.upperBody.add(crystalGlow);
+
+    // ── LEFT ARM (shield arm) — pivots at shoulder ── ~8 pieces
     this.leftArm = new THREE.Group();
-    this.leftArm.position.set(-0.44, 1.1, 0);
-    const upperArmL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.18), armorDk);
+    this.leftArm.position.set(-0.38, 1.1, 0);
+    // Shoulder cap — connects to pauldron
+    const shoulderCapL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
+    shoulderCapL.position.y = 0.04;
+    this.leftArm.add(shoulderCapL);
+    // Upper arm
+    const upperArmL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 0.16), armorDk);
     upperArmL.position.y = -0.08;
     this.leftArm.add(upperArmL);
-    const elbowL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), accent);
+    // Red bicep band
+    const bicepBandL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.18), accent);
+    bicepBandL.position.y = -0.04;
+    this.leftArm.add(bicepBandL);
+    // Elbow plate
+    const elbowL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
     elbowL.position.y = -0.22;
     this.leftArm.add(elbowL);
-    const gauntletL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.24), armorLt);
+    // Forearm / gauntlet
+    const gauntletL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), armorLt);
     gauntletL.position.y = -0.38;
     this.leftArm.add(gauntletL);
-    const cuffL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.26), metalTrim);
+    // Cuff
+    const cuffL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.04, 0.20), metalTrim);
     cuffL.position.y = -0.24;
     this.leftArm.add(cuffL);
+    // Knuckle plate — small box on gauntlet front
+    const knuckleL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), armorDk);
+    knuckleL.position.set(0, -0.48, 0.08);
+    this.leftArm.add(knuckleL);
+    // Forearm edge strip — thin highlight along gauntlet
+    const fStripL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.008), metalTrim);
+    fStripL.position.set(0.09, -0.38, 0.09);
+    this.leftArm.add(fStripL);
     this.upperBody.add(this.leftArm);
 
-    // ── RIGHT ARM (weapon arm) — pivots at shoulder ──
+    // ── RIGHT ARM (weapon arm) — pivots at shoulder ── ~8 pieces
     this.rightArm = new THREE.Group();
-    this.rightArm.position.set(0.44, 1.1, 0);
-    const upperArmR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.18), armorDk);
+    this.rightArm.position.set(0.38, 1.1, 0);
+    // Shoulder cap
+    const shoulderCapR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
+    shoulderCapR.position.y = 0.04;
+    this.rightArm.add(shoulderCapR);
+    // Upper arm
+    const upperArmR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 0.16), armorDk);
     upperArmR.position.y = -0.08;
     this.rightArm.add(upperArmR);
-    const elbowR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.2), accent);
+    // Red bicep band
+    const bicepBandR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.18), accent);
+    bicepBandR.position.y = -0.04;
+    this.rightArm.add(bicepBandR);
+    // Elbow plate
+    const elbowR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
     elbowR.position.y = -0.22;
     this.rightArm.add(elbowR);
-    const gauntletR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.24), armorLt);
+    // Forearm / gauntlet
+    const gauntletR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), armorLt);
     gauntletR.position.y = -0.38;
     this.rightArm.add(gauntletR);
-    const cuffR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.26), metalTrim);
+    // Cuff
+    const cuffR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.04, 0.20), metalTrim);
     cuffR.position.y = -0.24;
     this.rightArm.add(cuffR);
+    // Knuckle plate
+    const knuckleR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), armorDk);
+    knuckleR.position.set(0, -0.48, 0.08);
+    this.rightArm.add(knuckleR);
+    // Forearm edge strip
+    const fStripR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.008), metalTrim);
+    fStripR.position.set(-0.09, -0.38, 0.09);
+    this.rightArm.add(fStripR);
     this.upperBody.add(this.rightArm);
 
-    // ── LEGS — each in its own group, pivoting at hip ──
+    // ── LEGS — each in its own group, pivoting at hip ── ~7 pieces each
     // Left leg
     this.leftLeg = new THREE.Group();
     this.leftLeg.position.set(-0.16, 0.65, 0); // hip pivot point
-    const thighL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.22), armorDk);
+    const thighL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), armorDk);
     thighL.position.y = -0.13;
     this.leftLeg.add(thighL);
-    const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.24), accent);
+    // Thigh plate overlay — protruding front armor plate
+    const thighPlateL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.04), armor);
+    thighPlateL.position.set(0, -0.10, 0.10);
+    this.leftLeg.add(thighPlateL);
+    // Knee guard — enlarged
+    const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.20), accent);
     kneeL.position.y = -0.27;
     this.leftLeg.add(kneeL);
-    const shinL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.24), armor);
+    // Knee rivet — tiny center box
+    const kneeRivetL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), metalTrim);
+    kneeRivetL.position.set(0, -0.27, 0.10);
+    this.leftLeg.add(kneeRivetL);
+    // Shin
+    const shinL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), armor);
     shinL.position.y = -0.41;
     this.leftLeg.add(shinL);
-    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.3), armorLt);
+    // Shin greave — front overlay plate
+    const greaveL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.04), armorLt);
+    greaveL.position.set(0, -0.40, 0.09);
+    this.leftLeg.add(greaveL);
+    // Boot
+    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.24), armorLt);
     bootL.position.set(0, -0.58, 0.02);
     this.leftLeg.add(bootL);
     g.add(this.leftLeg);
@@ -205,44 +411,971 @@ export class Player {
     // Right leg
     this.rightLeg = new THREE.Group();
     this.rightLeg.position.set(0.16, 0.65, 0); // hip pivot point
-    const thighR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.22), armorDk);
+    const thighR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), armorDk);
     thighR.position.y = -0.13;
     this.rightLeg.add(thighR);
-    const kneeR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.24), accent);
+    // Thigh plate overlay
+    const thighPlateR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.04), armor);
+    thighPlateR.position.set(0, -0.10, 0.10);
+    this.rightLeg.add(thighPlateR);
+    // Knee guard
+    const kneeR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.20), accent);
     kneeR.position.y = -0.27;
     this.rightLeg.add(kneeR);
-    const shinR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.24), armor);
+    // Knee rivet
+    const kneeRivetR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), metalTrim);
+    kneeRivetR.position.set(0, -0.27, 0.10);
+    this.rightLeg.add(kneeRivetR);
+    // Shin
+    const shinR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), armor);
     shinR.position.y = -0.41;
     this.rightLeg.add(shinR);
-    const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.3), armorLt);
+    // Shin greave
+    const greaveR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.04), armorLt);
+    greaveR.position.set(0, -0.40, 0.09);
+    this.rightLeg.add(greaveR);
+    // Boot
+    const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.24), armorLt);
     bootR.position.set(0, -0.58, 0.02);
     this.rightLeg.add(bootR);
     g.add(this.rightLeg);
+
+    // ── ARMOR-SPECIFIC DECORATIONS ──
+    if (this.armorKey === 'gold') {
+      // pointed helmet crest/fin
+      const crestMat = M(c.accent);
+      const crest1 = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.12, 0.084), crestMat);
+      crest1.position.y = 1.88;
+      this.upperBody.add(crest1);
+      const crest2 = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.08, 0.056), crestMat);
+      crest2.position.y = 1.96;
+      this.upperBody.add(crest2);
+      const crest3 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.06, 0.042), M(c.metal));
+      crest3.position.y = 2.02;
+      this.upperBody.add(crest3);
+
+      // cross motif on chest
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.04), M(c.accent));
+      crossV.position.set(0, 1.12, 0.24);
+      this.upperBody.add(crossV);
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), M(c.accent));
+      crossH.position.set(0, 1.18, 0.24);
+      crossH.rotation.x = Math.PI / 2;
+      this.upperBody.add(crossH);
+
+      // extra layered pauldron plates (larger, more ornate)
+      const extraPauldronGeo = new THREE.BoxGeometry(0.38, 0.1, 0.38);
+      const epL = new THREE.Mesh(extraPauldronGeo, M(c.armorLight));
+      epL.position.set(-0.38, 1.26, 0);
+      epL.rotation.z = 0.1;
+      this.upperBody.add(epL);
+      const epR = new THREE.Mesh(extraPauldronGeo, M(c.armorLight));
+      epR.position.set(0.38, 1.26, 0);
+      epR.rotation.z = -0.1;
+      this.upperBody.add(epR);
+      // pauldron spikes
+      const spikeGeo = new THREE.BoxGeometry(0.042, 0.1, 0.042);
+      const spL = new THREE.Mesh(spikeGeo, M(c.metal));
+      spL.position.set(-0.44, 1.38, 0);
+      this.upperBody.add(spL);
+      const spR = new THREE.Mesh(spikeGeo, M(c.metal));
+      spR.position.set(0.44, 1.38, 0);
+      this.upperBody.add(spR);
+
+      // gold trim bands on gauntlets and boots (just add small overlay blocks)
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), M(c.accent));
+        trim.position.y = -0.36;
+        arm.add(trim);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), M(c.accent));
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+      }
+
+      // checkered pattern overlay on torso (alternating small blocks)
+      for (let row = 0; row < 3; row++) {
+        for (let col = 0; col < 3; col++) {
+          if ((row + col) % 2 === 0) continue;
+          const checker = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), M(c.armorDark));
+          checker.position.set(-0.15 + col * 0.15, 0.92 + row * 0.12, 0.2);
+          this.upperBody.add(checker);
+        }
+      }
+    }
+
+    if (this.armorKey === 'jade') {
+      // ── JADE — green blocky armor with red gem accents ──
+      const jGreen = M(c.metal);       // bright green
+      const jDark  = M(c.armorDark);
+      const jGem   = new THREE.MeshLambertMaterial({ color: 0xcc3322, emissive: 0xaa2211, emissiveIntensity: 0.4, flatShading: true });
+
+      // helmet visor plate
+      const visorPlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.36), jGreen);
+      visorPlate.position.set(0, 1.58, 0.22);
+      this.upperBody.add(visorPlate);
+      // helmet crest
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.1, 0.084), jGreen);
+      crest.position.y = 1.86;
+      this.upperBody.add(crest);
+
+      // chest gem
+      const chestGem = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.056, 0.056), jGem);
+      chestGem.position.set(0, 1.15, 0.24);
+      this.upperBody.add(chestGem);
+
+      // big pauldrons with green plates
+      for (const side of [-1, 1]) {
+        const bp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.4), jGreen);
+        bp.position.set(side * 0.40, 1.3, 0);
+        bp.rotation.z = side * -0.12;
+        this.upperBody.add(bp);
+        const bpUpper = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.36), M(c.armor));
+        bpUpper.position.set(side * 0.38, 1.4, 0);
+        this.upperBody.add(bpUpper);
+        // red gem on each pauldron
+        const pGem = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), jGem);
+        pGem.position.set(side * 0.42, 1.35, 0.12);
+        this.upperBody.add(pGem);
+      }
+
+      // green trim on gauntlets and boots
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), jGreen);
+        trim.position.y = -0.36;
+        arm.add(trim);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), jGreen);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+      }
+    }
+
+    if (this.armorKey === 'dusk') {
+      // ── DUSK — dark navy with silver accents, red chest gem ──
+      const dSilver = M(c.metal);
+      const dGem = new THREE.MeshLambertMaterial({ color: 0xcc3344, emissive: 0xaa2233, emissiveIntensity: 0.5, flatShading: true });
+
+      // helmet ridge
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.08), dSilver);
+      ridge.position.y = 1.84;
+      ridge.rotation.x = Math.PI / 2;
+      this.upperBody.add(ridge);
+
+      // chest gem
+      const chestGem = new THREE.Mesh(new THREE.BoxGeometry(0.049, 0.049, 0.049), dGem);
+      chestGem.position.set(0, 1.12, 0.24);
+      this.upperBody.add(chestGem);
+
+      // bulky pauldrons
+      for (const side of [-1, 1]) {
+        const bp1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.42), M(c.armorLight));
+        bp1.position.set(side * 0.41, 1.28, 0);
+        bp1.rotation.z = side * -0.1;
+        this.upperBody.add(bp1);
+        const bp2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.38), M(c.armor));
+        bp2.position.set(side * 0.39, 1.38, 0);
+        this.upperBody.add(bp2);
+        // silver edge
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.3), dSilver);
+        edge.position.set(side * 0.40, 1.22, 0);
+        this.upperBody.add(edge);
+      }
+
+      // silver trim
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), dSilver);
+        trim.position.y = -0.36;
+        arm.add(trim);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), dSilver);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+      }
+    }
+
+    if (this.armorKey === 'orchid') {
+      // ── ORCHID — purple/pink with white accents, horns, layered pauldrons ──
+      const oWhite = M(c.accent);
+      const oPink = M(c.armorLight);
+
+      // small horns
+      for (const side of [-1, 1]) {
+        const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.14, 0.042), oWhite);
+        h1.position.set(side * 0.16, 1.88, -0.04);
+        h1.rotation.z = side * -0.2;
+        this.upperBody.add(h1);
+        const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.1, 0.028), oWhite);
+        h2.position.set(side * 0.2, 2.0, -0.06);
+        h2.rotation.z = side * -0.35;
+        this.upperBody.add(h2);
+      }
+
+      // V chest accent
+      const vL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), oWhite);
+      vL.position.set(-0.08, 1.1, 0.24);
+      vL.rotation.z = 0.25;
+      this.upperBody.add(vL);
+      const vR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), oWhite);
+      vR.position.set(0.08, 1.1, 0.24);
+      vR.rotation.z = -0.25;
+      this.upperBody.add(vR);
+
+      // layered pauldrons
+      for (const side of [-1, 1]) {
+        const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.38), oPink);
+        p1.position.set(side * 0.38, 1.3, 0);
+        p1.rotation.z = side * -0.1;
+        this.upperBody.add(p1);
+        const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.34), M(c.armor));
+        p2.position.set(side * 0.36, 1.38, 0);
+        this.upperBody.add(p2);
+        const p3 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.3), M(c.metal));
+        p3.position.set(side * 0.34, 1.44, 0);
+        this.upperBody.add(p3);
+      }
+
+      // trim
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), oPink);
+        trim.position.y = -0.36;
+        arm.add(trim);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), M(c.metal));
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+      }
+    }
+
+    if (this.armorKey === 'blood_moon') {
+      // ── BLOOD MOON — dark crimson with large curved red horns, massive spiked pauldrons ──
+      const bRed = M(c.accent);          // bright crimson
+      const bRedDk = M(0x881118);        // darker red
+      const bSilver = M(c.metal);        // grey/purple metal
+
+      // ── LARGE CURVED HORNS — sweeping outward and up ──
+      for (const side of [-1, 1]) {
+        // base — thick, angled outward
+        const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.07), bRed);
+        h1.position.set(side * 0.2, 1.88, 0);
+        h1.rotation.z = side * -0.15;
+        this.upperBody.add(h1);
+        // mid — curving outward
+        const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.063, 0.2, 0.063), bRed);
+        h2.position.set(side * 0.28, 2.04, -0.04);
+        h2.rotation.z = side * -0.4;
+        this.upperBody.add(h2);
+        // upper — curving back
+        const h3 = new THREE.Mesh(new THREE.BoxGeometry(0.049, 0.16, 0.049), bRedDk);
+        h3.position.set(side * 0.36, 2.16, -0.08);
+        h3.rotation.z = side * -0.6;
+        this.upperBody.add(h3);
+        // tip
+        const h4 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.1, 0.028), bRedDk);
+        h4.position.set(side * 0.42, 2.26, -0.12);
+        h4.rotation.z = side * -0.7;
+        this.upperBody.add(h4);
+      }
+
+      // ── HELMET CENTER CREST — dark red ridge ──
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.12, 0.084), bRedDk);
+      crest.position.y = 1.88;
+      this.upperBody.add(crest);
+
+      // ── RED STRIPE down chest ──
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.4, 0.04), bRed);
+      stripe.position.set(0, 1.06, 0.24);
+      this.upperBody.add(stripe);
+      // horizontal cross bar
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.04), bRed);
+      crossH.position.set(0, 1.18, 0.24);
+      crossH.rotation.x = Math.PI / 2;
+      this.upperBody.add(crossH);
+
+      // ── MASSIVE SPIKED PAULDRONS — with red horn spikes ──
+      for (const side of [-1, 1]) {
+        // base pauldron
+        const bp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.46), M(c.armorLight));
+        bp.position.set(side * 0.44, 1.28, 0);
+        bp.rotation.z = side * -0.1;
+        this.upperBody.add(bp);
+        // upper plate
+        const upper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), M(c.armor));
+        upper.position.set(side * 0.42, 1.4, 0);
+        this.upperBody.add(upper);
+        // center red spike (tallest)
+        const mainSpike = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.18, 0.042), bRed);
+        mainSpike.position.set(side * 0.48, 1.52, 0);
+        this.upperBody.add(mainSpike);
+        const mainTip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.08, 0.028), bRedDk);
+        mainTip.position.set(side * 0.48, 1.66, 0);
+        this.upperBody.add(mainTip);
+        // front red spike
+        const fSpike = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.035), bRed);
+        fSpike.position.set(side * 0.46, 1.46, 0.16);
+        fSpike.rotation.x = -0.3;
+        this.upperBody.add(fSpike);
+        // back red spike
+        const bSpike = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.035), bRed);
+        bSpike.position.set(side * 0.46, 1.46, -0.16);
+        bSpike.rotation.x = 0.3;
+        this.upperBody.add(bSpike);
+        // silver edge trim
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.34), bSilver);
+        edge.position.set(side * 0.43, 1.22, 0);
+        this.upperBody.add(edge);
+      }
+
+      // ── RED TRIM on gauntlets and boots ──
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), bRed);
+        trim.position.y = -0.36;
+        arm.add(trim);
+        // small spike on forearm
+        const fSpike = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.08, 0.028), bRedDk);
+        fSpike.position.set(0.08, -0.28, 0.1);
+        arm.add(fSpike);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), bRed);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+        // knee spike
+        const kSpike = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.1, 0.042), bRedDk);
+        kSpike.position.set(0, -0.27, 0.14);
+        leg.add(kSpike);
+      }
+    }
+
+    if (this.armorKey === 'infernal') {
+      // ── INFERNAL — dark maroon/purple with orange horns and gold accents ──
+      const iOrange = M(c.accent);
+      const iGold = M(c.metal);
+
+      // large orange horns curving outward
+      for (const side of [-1, 1]) {
+        const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.2, 0.056), iOrange);
+        h1.position.set(side * 0.18, 1.9, -0.04);
+        h1.rotation.z = side * -0.2;
+        this.upperBody.add(h1);
+        const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.049, 0.18, 0.049), iOrange);
+        h2.position.set(side * 0.25, 2.06, -0.07);
+        h2.rotation.z = side * -0.4;
+        this.upperBody.add(h2);
+        const h3 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.035), M(0xffaa33));
+        h3.position.set(side * 0.3, 2.18, -0.09);
+        h3.rotation.z = side * -0.5;
+        this.upperBody.add(h3);
+      }
+
+      // gold cross on chest
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.04), iGold);
+      crossV.position.set(0, 1.1, 0.24);
+      this.upperBody.add(crossV);
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), iGold);
+      crossH.position.set(0, 1.16, 0.24);
+      crossH.rotation.x = Math.PI / 2;
+      this.upperBody.add(crossH);
+
+      // massive pauldrons with spikes
+      for (const side of [-1, 1]) {
+        const bp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.46), M(c.armorLight));
+        bp.position.set(side * 0.44, 1.28, 0);
+        bp.rotation.z = side * -0.12;
+        this.upperBody.add(bp);
+        const upper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), M(c.armor));
+        upper.position.set(side * 0.42, 1.4, 0);
+        this.upperBody.add(upper);
+        // orange spike
+        const spike = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.14, 0.042), iOrange);
+        spike.position.set(side * 0.48, 1.5, 0);
+        this.upperBody.add(spike);
+        // front/back spikes
+        const fs = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.1, 0.035), M(c.armorLight));
+        fs.position.set(side * 0.44, 1.44, 0.16);
+        this.upperBody.add(fs);
+        const bs = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.1, 0.035), M(c.armorLight));
+        bs.position.set(side * 0.44, 1.44, -0.16);
+        this.upperBody.add(bs);
+      }
+
+      // gold belt buckle
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.098, 0.098), iGold);
+      buckle.position.set(0, 0.78, 0.2);
+      this.upperBody.add(buckle);
+
+      // orange trim on gauntlets and boots
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), iOrange);
+        trim.position.y = -0.36;
+        arm.add(trim);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), iOrange);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+        // gold knee guard
+        const kneeG = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.056, 0.056), iGold);
+        kneeG.position.set(0, -0.27, 0.12);
+        leg.add(kneeG);
+      }
+    }
+
+    if (this.armorKey === 'void_armor') {
+      // ── VOID — dark purple with bright purple glowing crystals/spikes ──
+      const vGlow = new THREE.MeshLambertMaterial({ color: 0xaa44ff, emissive: 0x8833dd, emissiveIntensity: 0.8, flatShading: true });
+      const vGlowBright = new THREE.MeshLambertMaterial({ color: 0xcc66ff, emissive: 0xaa55ee, emissiveIntensity: 1.0, flatShading: true });
+      const vDark = M(c.armorLight);
+
+      // ── GLOWING CROWN — multiple crystal spikes radiating from head ──
+      // center spike (tallest)
+      const cs1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.22, 0.042), vGlow);
+      cs1.position.y = 1.96;
+      this.upperBody.add(cs1);
+      const cs2 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.14, 0.028), vGlowBright);
+      cs2.position.y = 2.14;
+      this.upperBody.add(cs2);
+      // angled side spikes (3 per side)
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const angle = 0.3 + i * 0.25;
+          const h = 0.12 + (2 - i) * 0.05;
+          const sp = new THREE.Mesh(new THREE.BoxGeometry(0.028, h, 0.028), vGlow);
+          sp.position.set(side * (0.12 + i * 0.08), 1.9 + (2 - i) * 0.04, -0.05 - i * 0.04);
+          sp.rotation.z = side * -angle;
+          this.upperBody.add(sp);
+        }
+      }
+
+      // ── GLOWING EYES ──
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), vGlowBright);
+      eyeL.position.set(-0.1, 1.64, 0.22);
+      this.upperBody.add(eyeL);
+      const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), vGlowBright);
+      eyeR.position.set(0.1, 1.64, 0.22);
+      this.upperBody.add(eyeR);
+
+      // ── GLOWING CHEST GEM ──
+      const chestGem = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), vGlowBright);
+      chestGem.position.set(0, 1.12, 0.24);
+      chestGem.rotation.z = Math.PI / 4;
+      this.upperBody.add(chestGem);
+
+      // ── MASSIVE LAYERED PAULDRONS with purple glow ──
+      for (const side of [-1, 1]) {
+        const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.18, 0.48), vDark);
+        p1.position.set(side * 0.44, 1.26, 0);
+        p1.rotation.z = side * -0.12;
+        this.upperBody.add(p1);
+        const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.44), M(c.armor));
+        p2.position.set(side * 0.42, 1.38, 0);
+        this.upperBody.add(p2);
+        const p3 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.38), vDark);
+        p3.position.set(side * 0.40, 1.46, 0);
+        this.upperBody.add(p3);
+        // glow spike on pauldrons
+        const gSpike = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.16, 0.035), vGlow);
+        gSpike.position.set(side * 0.46, 1.54, 0);
+        this.upperBody.add(gSpike);
+        // front/back glow accents
+        const fg = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.08, 0.028), vGlow);
+        fg.position.set(side * 0.44, 1.46, 0.16);
+        this.upperBody.add(fg);
+        const bg = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.08, 0.028), vGlow);
+        bg.position.set(side * 0.44, 1.46, -0.16);
+        this.upperBody.add(bg);
+      }
+
+      // ── POINT LIGHT for purple glow effect ──
+      const glow = new THREE.PointLight(0x8833dd, 0.4, 4);
+      glow.position.y = 2.0;
+      this.upperBody.add(glow);
+
+      // purple trim on gauntlets and boots
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), vGlow);
+        trim.position.y = -0.36;
+        arm.add(trim);
+        const shard = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.042), vGlowBright);
+        shard.position.set(0.08, -0.3, 0.1);
+        arm.add(shard);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), vGlow);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+        const kGlow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.042), vGlow);
+        kGlow.position.set(0, -0.27, 0.12);
+        leg.add(kGlow);
+      }
+    }
+
+    if (this.armorKey === 'corrupted') {
+      // ── CORRUPTED — low-poly dark samurai style with cyan/teal glowing accents ──
+      const cGlow = new THREE.MeshLambertMaterial({ color: 0x44dddd, emissive: 0x22aaaa, emissiveIntensity: 0.8, flatShading: true });
+      const cGlowBright = new THREE.MeshLambertMaterial({ color: 0x66eeee, emissive: 0x33cccc, emissiveIntensity: 1.0, flatShading: true });
+      const cDark = M(c.armorLight);
+      const cRed = new THREE.MeshLambertMaterial({ color: 0x881122, emissive: 0x440811, emissiveIntensity: 0.3, flatShading: true });
+
+      // ── SAMURAI KABUTO (helmet) with curved horns ──
+      // helmet crest ridge (maedate) — triangular fin
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.2, 0.168), cDark);
+      crest.position.set(0, 1.88, -0.04);
+      crest.rotation.x = 0.3;
+      this.upperBody.add(crest);
+      // face guard / menpo — curved cylinder
+      const menpo = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.32), cDark);
+      menpo.position.set(0, 1.58, 0.18);
+      menpo.rotation.x = Math.PI / 2;
+      this.upperBody.add(menpo);
+      const menpoChin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.24), M(c.armor));
+      menpoChin.position.set(0, 1.54, 0.19);
+      menpoChin.rotation.x = Math.PI / 2;
+      this.upperBody.add(menpoChin);
+
+      // Left horn — tall, curving up and forward (intact) — cones
+      const hL1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.07), cDark);
+      hL1.position.set(-0.2, 1.94, 0);
+      hL1.rotation.z = 0.25;
+      this.upperBody.add(hL1);
+      const hL2 = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.24, 0.056), cDark);
+      hL2.position.set(-0.3, 2.14, 0.06);
+      hL2.rotation.z = 0.4;
+      hL2.rotation.x = -0.2;
+      this.upperBody.add(hL2);
+      const hL3 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.2, 0.042), cDark);
+      hL3.position.set(-0.4, 2.32, 0.14);
+      hL3.rotation.z = 0.55;
+      hL3.rotation.x = -0.3;
+      this.upperBody.add(hL3);
+      const hL4 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.12, 0.028), cGlow);
+      hL4.position.set(-0.46, 2.46, 0.2);
+      hL4.rotation.z = 0.6;
+      this.upperBody.add(hL4);
+      // Right horn — shorter, broken — cones
+      const hR1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.07), cDark);
+      hR1.position.set(0.2, 1.92, -0.02);
+      hR1.rotation.z = -0.25;
+      this.upperBody.add(hR1);
+      const hR2 = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.14, 0.056), cDark);
+      hR2.position.set(0.28, 2.06, -0.06);
+      hR2.rotation.z = -0.45;
+      this.upperBody.add(hR2);
+      // broken jagged edge — tetrahedron
+      const hR3 = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.048, 0.048), cGlow);
+      hR3.position.set(0.33, 2.14, -0.08);
+      hR3.rotation.set(0.5, 0.3, -0.6);
+      this.upperBody.add(hR3);
+
+      // ── GLOWING CYAN EYES on visor — spheres ──
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), cGlowBright);
+      eyeL.position.set(-0.1, 1.64, 0.23);
+      this.upperBody.add(eyeL);
+      const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), cGlowBright);
+      eyeR.position.set(0.1, 1.64, 0.23);
+      this.upperBody.add(eyeR);
+
+      // ── SKELETAL RIBCAGE PATTERN on chest — cyan glowing ribs (low-poly) ──
+      // center spine line — thin cylinder
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.35, 0.03), cGlow);
+      spine.position.set(0, 1.05, 0.26);
+      this.upperBody.add(spine);
+      // ribs fanning outward from spine (4 pairs) — thin cylinders
+      const ribData = [
+        { y: 1.18, len: 0.16, angle: 0.25 },
+        { y: 1.11, len: 0.18, angle: 0.3 },
+        { y: 1.04, len: 0.16, angle: 0.35 },
+        { y: 0.97, len: 0.14, angle: 0.4 },
+      ];
+      for (const rib of ribData) {
+        for (const side of [-1, 1]) {
+          const ribMesh = new THREE.Mesh(new THREE.BoxGeometry(0.024, rib.len, 0.024), cGlow);
+          ribMesh.position.set(side * 0.08, rib.y, 0.26);
+          ribMesh.rotation.z = side * rib.angle;
+          this.upperBody.add(ribMesh);
+          // rib outer tip — tetrahedron
+          const ribTip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.024), cGlowBright);
+          ribTip.position.set(side * 0.17, rib.y - 0.02, 0.26);
+          ribTip.rotation.z = side * (rib.angle + 0.2);
+          this.upperBody.add(ribTip);
+        }
+      }
+      // red accent bands — thin cylinders
+      const band1 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.32, 0.02), cRed);
+      band1.position.set(0, 1.14, 0.26);
+      band1.rotation.z = Math.PI / 2;
+      this.upperBody.add(band1);
+      const band2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.28, 0.02), cRed);
+      band2.position.set(0, 1.0, 0.26);
+      band2.rotation.z = Math.PI / 2;
+      this.upperBody.add(band2);
+
+      // ── LAYERED SAMURAI PAULDRONS (sode) with cyan crystal spikes ──
+      for (const side of [-1, 1]) {
+        // bottom plate (largest) — low-poly cylinder disc
+        const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.48), cDark);
+        p1.position.set(side * 0.44, 1.2, 0);
+        p1.rotation.z = side * -0.1;
+        this.upperBody.add(p1);
+        // middle plate
+        const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.4), M(c.armor));
+        p2.position.set(side * 0.44, 1.3, 0);
+        p2.rotation.z = side * -0.08;
+        this.upperBody.add(p2);
+        // top plate (smallest)
+        const p3 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.32), cDark);
+        p3.position.set(side * 0.42, 1.4, 0);
+        this.upperBody.add(p3);
+        // cyan edge trim — torus-like rings
+        const trim1 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.36), cGlow);
+        trim1.position.set(side * 0.44, 1.16, 0);
+        this.upperBody.add(trim1);
+        const trim2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 0.3), cGlow);
+        trim2.position.set(side * 0.44, 1.26, 0);
+        this.upperBody.add(trim2);
+
+        // center crystal spike (tallest) — cone
+        const mainCrystal = new THREE.Mesh(new THREE.BoxGeometry(0.049, 0.22, 0.049), cGlow);
+        mainCrystal.position.set(side * 0.48, 1.56, 0);
+        this.upperBody.add(mainCrystal);
+        const mainTip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.035), cGlowBright);
+        mainTip.position.set(side * 0.48, 1.7, 0);
+        this.upperBody.add(mainTip);
+        // front crystal spike — cone angled forward
+        const fCrystal = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.035), cGlow);
+        fCrystal.position.set(side * 0.46, 1.5, 0.16);
+        fCrystal.rotation.x = -0.3;
+        this.upperBody.add(fCrystal);
+        const fTip = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.025), cGlowBright);
+        fTip.position.set(side * 0.46, 1.6, 0.19);
+        this.upperBody.add(fTip);
+        // back crystal spike — cone angled backward
+        const bCrystal = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.14, 0.035), cGlow);
+        bCrystal.position.set(side * 0.46, 1.5, -0.16);
+        bCrystal.rotation.x = 0.3;
+        this.upperBody.add(bCrystal);
+        const bTip = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.025), cGlowBright);
+        bTip.position.set(side * 0.46, 1.6, -0.19);
+        this.upperBody.add(bTip);
+      }
+
+      // ── POINT LIGHT — cyan glow effect ──
+      const glow = new THREE.PointLight(0x22cccc, 0.5, 4);
+      glow.position.y = 2.0;
+      this.upperBody.add(glow);
+
+      // ── CYAN TRIM on gauntlets and boots with crystal shards ──
+      for (const arm of [this.leftArm, this.rightArm]) {
+        // trim rings
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.03, 0.21), cGlow);
+        trim.position.y = -0.36;
+        arm.add(trim);
+        const trim2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.2), cGlow);
+        trim2.position.y = -0.2;
+        arm.add(trim2);
+        // crystal shard on forearm — tetrahedron
+        const shard = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.042), cGlowBright);
+        shard.position.set(0.08, -0.28, 0.1);
+        shard.rotation.set(0.5, 0.3, 0.3);
+        arm.add(shard);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        // boot trim ring
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.2), cGlow);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+        // knee guard — low-poly sphere
+        const kneeGuard = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), cDark);
+        kneeGuard.position.set(0, -0.24, 0.14);
+        kneeGuard.scale.set(1.2, 0.8, 0.8);
+        leg.add(kneeGuard);
+        // knee cyan accent — octahedron
+        const kGlow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.042), cGlow);
+        kGlow.position.set(0, -0.24, 0.18);
+        leg.add(kGlow);
+      }
+    }
+
+    if (this.armorKey === 'onyx') {
+      const hornMat = M(c.accent);      // silver/white
+      const hornTip = M(0xddddee);      // bright white tips
+      const darkMetal = M(c.armorLight); // dark grey
+
+      // ── LARGE HORNS — curving upward from helmet sides ──
+      for (const side of [-1, 1]) {
+        // horn base
+        const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.07), hornMat);
+        h1.position.set(side * 0.18, 1.88, -0.05);
+        h1.rotation.z = side * -0.15;
+        this.upperBody.add(h1);
+        // horn mid — angling outward
+        const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.2, 0.056), hornMat);
+        h2.position.set(side * 0.24, 2.06, -0.08);
+        h2.rotation.z = side * -0.3;
+        this.upperBody.add(h2);
+        // horn upper — curving back
+        const h3 = new THREE.Mesh(new THREE.BoxGeometry(0.049, 0.18, 0.049), hornTip);
+        h3.position.set(side * 0.3, 2.22, -0.1);
+        h3.rotation.z = side * -0.45;
+        this.upperBody.add(h3);
+        // horn tip
+        const h4 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.12, 0.028), hornTip);
+        h4.position.set(side * 0.34, 2.36, -0.12);
+        h4.rotation.z = side * -0.55;
+        this.upperBody.add(h4);
+      }
+
+      // ── HELMET RIDGE — center crest ──
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.1, 0.084), darkMetal);
+      crest.position.y = 1.88;
+      this.upperBody.add(crest);
+
+      // ── V-SHAPED CHEST EMBLEM — silver ──
+      const vL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), hornMat);
+      vL.position.set(-0.1, 1.08, 0.24);
+      vL.rotation.z = 0.3;
+      this.upperBody.add(vL);
+      const vR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), hornMat);
+      vR.position.set(0.1, 1.08, 0.24);
+      vR.rotation.z = -0.3;
+      this.upperBody.add(vR);
+
+      // ── MASSIVE PAULDRONS with spikes ──
+      for (const side of [-1, 1]) {
+        // base pauldron — big and blocky
+        const bigP = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.18, 0.44), darkMetal);
+        bigP.position.set(side * 0.42, 1.3, 0);
+        bigP.rotation.z = side * -0.12;
+        this.upperBody.add(bigP);
+        // upper plate
+        const upP = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.4), M(c.armor));
+        upP.position.set(side * 0.40, 1.4, 0);
+        upP.rotation.z = side * -0.1;
+        this.upperBody.add(upP);
+        // pauldron spike — tall
+        const pSpike = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.16, 0.042), hornMat);
+        pSpike.position.set(side * 0.46, 1.5, 0);
+        this.upperBody.add(pSpike);
+        const pTip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.08, 0.028), hornTip);
+        pTip.position.set(side * 0.46, 1.62, 0);
+        this.upperBody.add(pTip);
+        // front & back pauldron spikes (shorter)
+        for (const fz of [-0.15, 0.15]) {
+          const sSpike = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.1, 0.035), darkMetal);
+          sSpike.position.set(side * 0.44, 1.44, fz);
+          this.upperBody.add(sSpike);
+        }
+      }
+
+      // ── SILVER TRIM on gauntlets and boots ──
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), hornMat);
+        trim.position.y = -0.36;
+        arm.add(trim);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), hornMat);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+        // knee spike
+        const kSpike = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.1, 0.042), darkMetal);
+        kSpike.position.set(0, -0.27, 0.14);
+        leg.add(kSpike);
+      }
+    }
+
+    if (this.armorKey === 'crystal') {
+      const crystalMat = M(c.accent);    // bright purple 0xbb55ee
+      const crystalDk = M(c.armorLight); // 0x7722aa
+      const crystalTip = M(c.metal);     // light grey/white 0xccbbdd
+
+      // ── tall pointed helmet spike ──
+      const spike1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.18, 0.042), crystalDk);
+      spike1.position.y = 1.92;
+      this.upperBody.add(spike1);
+      const spike2 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.14, 0.028), crystalMat);
+      spike2.position.y = 2.06;
+      this.upperBody.add(spike2);
+      const spike3 = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.1, 0.021), crystalTip);
+      spike3.position.y = 2.17;
+      this.upperBody.add(spike3);
+
+      // ── cross motif on chest (lighter purple) ──
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.04), crystalMat);
+      crossV.position.set(0, 1.12, 0.24);
+      this.upperBody.add(crossV);
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), crystalMat);
+      crossH.position.set(0, 1.18, 0.24);
+      crossH.rotation.x = Math.PI / 2;
+      this.upperBody.add(crossH);
+
+      // ── massive layered pauldrons with crystal spikes ──
+      // base pauldron layer (larger)
+      for (const side of [-1, 1]) {
+        const bigPauldron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), crystalDk);
+        bigPauldron.position.set(side * 0.40, 1.28, 0);
+        bigPauldron.rotation.z = side * -0.12;
+        this.upperBody.add(bigPauldron);
+        // upper pauldron plate
+        const upperPlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.36), M(c.armor));
+        upperPlate.position.set(side * 0.38, 1.38, 0);
+        upperPlate.rotation.z = side * -0.1;
+        this.upperBody.add(upperPlate);
+
+        // crystal spikes on shoulders (3 per side — center tall, sides shorter)
+        // center spike
+        const cSpike1 = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.16, 0.042), crystalMat);
+        cSpike1.position.set(side * 0.42, 1.46, 0);
+        this.upperBody.add(cSpike1);
+        const cTip1 = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.08, 0.028), crystalTip);
+        cTip1.position.set(side * 0.42, 1.58, 0);
+        this.upperBody.add(cTip1);
+        // front spike (shorter, angled)
+        const cSpike2 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.035), crystalMat);
+        cSpike2.position.set(side * 0.40, 1.42, 0.14);
+        cSpike2.rotation.z = side * -0.2;
+        this.upperBody.add(cSpike2);
+        const cTip2 = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.06, 0.021), crystalTip);
+        cTip2.position.set(side * 0.41, 1.52, 0.14);
+        this.upperBody.add(cTip2);
+        // back spike (shorter, angled)
+        const cSpike3 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.035), crystalMat);
+        cSpike3.position.set(side * 0.40, 1.42, -0.14);
+        cSpike3.rotation.z = side * -0.2;
+        this.upperBody.add(cSpike3);
+        const cTip3 = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.06, 0.021), crystalTip);
+        cTip3.position.set(side * 0.41, 1.52, -0.14);
+        this.upperBody.add(cTip3);
+      }
+
+      // ── purple accent trim on gauntlets and boots ──
+      for (const arm of [this.leftArm, this.rightArm]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.21), crystalMat);
+        trim.position.y = -0.36;
+        arm.add(trim);
+        // small crystal shard on forearm
+        const shard = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.042, 0.042), crystalTip);
+        shard.position.set(0.08, -0.3, 0.1);
+        arm.add(shard);
+      }
+      for (const leg of [this.leftLeg, this.rightLeg]) {
+        const bootTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.2), crystalMat);
+        bootTrim.position.set(0, -0.52, 0.02);
+        leg.add(bootTrim);
+        // knee crystal
+        const kneeCrystal = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.056, 0.056), crystalDk);
+        kneeCrystal.position.set(0, -0.27, 0.12);
+        leg.add(kneeCrystal);
+      }
+
+      // ── torso crystal pattern (purple diamond shapes) ──
+      for (let i = 0; i < 3; i++) {
+        const gem = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.056, 0.056), crystalMat);
+        gem.position.set(-0.15 + i * 0.15, 0.95, 0.2);
+        gem.rotation.z = Math.PI / 4;
+        this.upperBody.add(gem);
+      }
+    }
+
+    // ── SOBEK TAIL (if unlocked) ──
+    this.tailGroup = null;
+    this._tailSegs = [];
+    if (this.hasSobekName) {
+      this._buildTail(g);
+    }
 
     g.castShadow = false;
     return g;
   }
 
+  _buildTail(parent) {
+    const M = (c) => pixelMat(c, 'scales');
+    const green = M(0x2a5a2a);
+    const greenLt = M(0x3a6a3a);
+    const greenDk = M(0x1e4a1e);
+    const greenSpine = M(0x1a4a1a);
+
+    // tail root — attached at waist, extends backward
+    this.tailGroup = new THREE.Group();
+    this.tailGroup.position.set(0, 0.68, -0.22);
+    this._tailSegs = [];
+
+    // segment 1 — thick base
+    const seg1 = new THREE.Group();
+    const mesh1 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.3, 5), green);
+    mesh1.rotation.x = Math.PI / 2;
+    seg1.add(mesh1);
+    // spine ridge
+    const ridge1 = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.25, 4), greenSpine);
+    ridge1.position.y = 0.1;
+    ridge1.rotation.z = Math.PI / 4;
+    seg1.add(ridge1);
+    seg1.position.set(0, 0, -0.15);
+    this.tailGroup.add(seg1);
+    this._tailSegs.push(seg1);
+
+    // segment 2 — mid
+    const seg2 = new THREE.Group();
+    const mesh2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.28, 5), greenLt);
+    mesh2.rotation.x = Math.PI / 2;
+    seg2.add(mesh2);
+    const ridge2 = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.22, 4), greenSpine);
+    ridge2.position.y = 0.08;
+    ridge2.rotation.z = Math.PI / 4;
+    seg2.add(ridge2);
+    seg2.position.set(0, -0.01, -0.28);
+    seg1.add(seg2);
+    this._tailSegs.push(seg2);
+
+    // segment 3 — taper
+    const seg3 = new THREE.Group();
+    const mesh3 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.05, 0.24, 5), green);
+    mesh3.rotation.x = Math.PI / 2;
+    seg3.add(mesh3);
+    const ridge3 = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.18, 4), greenSpine);
+    ridge3.position.y = 0.06;
+    ridge3.rotation.z = Math.PI / 4;
+    seg3.add(ridge3);
+    seg3.position.set(0, -0.01, -0.24);
+    seg2.add(seg3);
+    this._tailSegs.push(seg3);
+
+    // segment 4 — tip
+    const seg4 = new THREE.Group();
+    const mesh4 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.2, 5), greenDk);
+    mesh4.rotation.x = Math.PI / 2;
+    seg4.add(mesh4);
+    seg4.position.set(0, -0.01, -0.2);
+    seg3.add(seg4);
+    this._tailSegs.push(seg4);
+
+    parent.add(this.tailGroup);
+  }
+
   _buildShield() {
     const g = new THREE.Group();
-    const M = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+    const M = (c) => pixelMat(c, 'metal');
     // shield body
     const shieldBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.7, 0.1),
+      new THREE.CylinderGeometry(0.35, 0.3, 0.1, 6),
       M(CONFIG.COLOR_PLAYER_ARMOR_LIGHT)
     );
     shieldBody.position.set(0, -0.1, 0.3);
     g.add(shieldBody);
     // shield rim
     const rim = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.75, 0.04),
+      new THREE.TorusGeometry(0.35, 0.02, 3, 6),
       M(CONFIG.COLOR_PLAYER_METAL)
     );
     rim.position.set(0, -0.1, 0.34);
     g.add(rim);
     // shield emblem (red diamond)
     const emblem = new THREE.Mesh(
-      new THREE.BoxGeometry(0.15, 0.15, 0.04),
+      new THREE.OctahedronGeometry(0.08, 0),
       M(CONFIG.COLOR_PLAYER_ACCENT)
     );
     emblem.position.set(0, -0.08, 0.36);
@@ -250,7 +1383,7 @@ export class Player {
     g.add(emblem);
     // center boss (metal nub)
     const boss = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.08, 0.06),
+      new THREE.SphereGeometry(0.04, 5, 4),
       M(0x88aacc)
     );
     boss.position.set(0, -0.08, 0.37);
@@ -277,10 +1410,37 @@ export class Player {
     this._equipWeaponMesh();
   }
 
+  equipArmor(key) {
+    if (!CONFIG.ARMORS[key]) return;
+    this.armorKey = key;
+    this.armor = { ...CONFIG.ARMORS[key] };
+    // update max HP based on armor bonus
+    const hpBonus = this.armor.hpBonus || 0;
+    this.maxHp = CONFIG.PLAYER_MAX_HP + hpBonus;
+    if (this.health > this.maxHp) this.health = this.maxHp;
+    // rebuild the mesh with new armor colors
+    const pos = this.mesh.position.clone();
+    const rot = this.mesh.rotation.y;
+    this.scene.remove(this.mesh);
+    this.mesh = this._buildMesh();
+    this.mesh.position.copy(pos);
+    this.mesh.rotation.y = rot;
+    this.scene.add(this.mesh);
+    // re-equip weapon mesh
+    this._equipWeaponMesh();
+    // re-attach shield
+    this.shieldMesh = this._buildShield();
+    this.shieldMesh.position.set(0, -0.35, 0.15);
+    this.shieldMesh.rotation.x = Math.PI / 2;
+    this.leftArm.add(this.shieldMesh);
+    this.leftArm.rotation.x = -0.7;
+  }
+
   takeDamage(amount) {
     if (this.iFrames > 0) return;
     let dmg = amount;
     if (this.isBlocking) dmg *= CONFIG.BLOCK_DAMAGE_MULT;
+    dmg = Math.max(1, dmg - this.armor.defense);
     this.health = Math.max(0, this.health - dmg);
     this.iFrames = 0.3;
     // flash all materials red then restore
@@ -316,13 +1476,33 @@ export class Player {
     this.attackTimer = 0;
     this.isBlocking = false;
     this.iFrames = 0;
+    this.dodgeTimer = 0;
+    this.dodgeCooldown = 0;
+    this.jumpVelocity = 0;
+    this.isGrounded = true;
+    this.bonusDamage = 0;
+    this._poisonTimer = 0;
+    this.speedMult = 1.0;
+    this._speedTimer = 0;
+    this.mountActive = false;
+    this.mountCooldown = 0;
+    this.summonActive = false;
+    this.summonCooldown = 0;
+    this.summonTimer = 0;
+    this.earthquakeCooldown = 0;
+    this.screamCooldown = 0;
+    this._removeMountMesh();
     this.mesh.position.copy(pos);
   }
 
   resetFull(pos) {
     this.money = 0;
     this.equipWeapon(CONFIG.STARTER_WEAPON);
+    this.equipArmor(CONFIG.STARTER_ARMOR);
     this.mapFragments = 0;
+    this.hasSobekName = false;
+    this.hasAnubisName = false;
+    this.summonedCrocs = [];
     this.reset(pos);
   }
 
@@ -341,6 +1521,30 @@ export class Player {
       this.dashTimer -= dt;
       this._collideWalls(wallBoxes);
       return; // skip normal movement while dashing
+    }
+
+    // dodge sidestep
+    if (this.dodgeTimer > 0) {
+      this.mesh.position.addScaledVector(this.dodgeDir, CONFIG.DODGE_SPEED * dt);
+      this.dodgeTimer -= dt;
+      this._collideWalls(wallBoxes);
+      return; // skip normal movement while dodging
+    }
+    if (this.dodgeCooldown > 0) this.dodgeCooldown -= dt;
+
+    // jump
+    if (input.keys['Space'] && this.isGrounded) {
+      this.jumpVelocity = 8;
+      this.isGrounded = false;
+    }
+    if (!this.isGrounded) {
+      this.jumpVelocity -= 22 * dt; // gravity
+      this.mesh.position.y += this.jumpVelocity * dt;
+      if (this.mesh.position.y <= 0) {
+        this.mesh.position.y = 0;
+        this.jumpVelocity = 0;
+        this.isGrounded = true;
+      }
     }
 
     // dash recharge
@@ -366,7 +1570,8 @@ export class Player {
       if (_move.lengthSq() > 0) {
         this._isMoving = true;
         _move.normalize();
-        this.mesh.position.addScaledVector(_move, CONFIG.PLAYER_SPEED * dt);
+        const mountMult = this.mountActive ? CONFIG.SOBEK_MOUNT_SPEED_MULT : 1.0;
+        this.mesh.position.addScaledVector(_move, CONFIG.PLAYER_SPEED * this.speedMult * mountMult * dt);
         // smoothly rotate toward movement direction
         const targetAngle = Math.atan2(_move.x, _move.z);
         let angleDiff = targetAngle - this.mesh.rotation.y;
@@ -384,6 +1589,63 @@ export class Player {
     if (this.isAttacking) {
       this._swingTime += dt;
       this._updateSwing();
+    }
+
+    // buff timers
+    if (this._poisonTimer > 0) {
+      this._poisonTimer -= dt;
+      if (this._poisonTimer <= 0) { this.bonusDamage = 0; this._poisonTimer = 0; }
+    }
+    if (this._speedTimer > 0) {
+      this._speedTimer -= dt;
+      if (this._speedTimer <= 0) { this.speedMult = 1.0; this._speedTimer = 0; }
+    }
+
+    // Sobek ability timers
+    if (this.mountCooldown > 0) this.mountCooldown -= dt;
+    if (this.summonActive) {
+      this.summonTimer -= dt;
+      if (this.summonTimer <= 0) {
+        this.summonActive = false;
+        this.summonCooldown = CONFIG.SOBEK_SUMMON_COOLDOWN;
+        this.summonTimer = 0;
+        // Game.js handles removing summoned crocs
+      }
+    }
+
+    // Anubis ability timers
+    if (this.earthquakeCooldown > 0) this.earthquakeCooldown -= dt;
+    if (this.screamCooldown > 0) this.screamCooldown -= dt;
+
+    // Mount animation
+    if (this.mountActive && this.mountMesh) {
+      const mt = this._walkCycle;
+      // body bob
+      this.mountMesh.position.y = Math.sin(mt * 1.5) * 0.06;
+      // tail sway
+      if (this._mountTailSegs) {
+        for (let i = 0; i < this._mountTailSegs.length; i++) {
+          this._mountTailSegs[i].rotation.y = Math.sin(mt * 2 + i * 0.8) * 0.15 * (i + 1);
+        }
+      }
+      // leg run animation when moving
+      if (this._mountLegs && this._isMoving) {
+        const legT = Math.sin(mt * 2);
+        this._mountLegs[0].rotation.x = legT * 0.4;   // FL
+        this._mountLegs[1].rotation.x = -legT * 0.4;  // FR
+        this._mountLegs[2].rotation.x = -legT * 0.4;  // BL
+        this._mountLegs[3].rotation.x = legT * 0.4;   // BR
+      }
+      // keep player in riding pose
+      this.leftLeg.rotation.x = 0.5;
+      this.rightLeg.rotation.x = 0.5;
+      this.leftLeg.rotation.z = 0.2;
+      this.rightLeg.rotation.z = -0.2;
+    }
+
+    // weapon animation (flame particles, ghost wisps, etc.)
+    if (this.weaponMeshGroup && this.weaponMeshGroup.updateAnim) {
+      this.weaponMeshGroup.updateAnim(dt);
     }
 
     // ── ANIMATION ──
@@ -480,6 +1742,20 @@ export class Player {
     if (this.dashTimer > 0) {
       this.upperBody.rotation.x = 0.35;
     }
+
+    // ── DODGE — lean sideways ──
+    if (this.dodgeTimer > 0) {
+      this.upperBody.rotation.z = this._dodgeSide * -0.5; // lean into the dodge (opposite of next dodge side)
+    }
+
+    // ── SOBEK TAIL — sway animation ──
+    if (this._tailSegs && this._tailSegs.length > 0) {
+      const tailT = this._isMoving ? this._walkCycle : this._idleTime * 1.2;
+      const tailAmp = this._isMoving ? 0.25 : 0.1;
+      for (let i = 0; i < this._tailSegs.length; i++) {
+        this._tailSegs[i].rotation.y = Math.sin(tailT * 1.8 + i * 0.9) * tailAmp * (i * 0.5 + 0.5);
+      }
+    }
   }
 
   /** Initiate attack — returns true if attack fires */
@@ -564,6 +1840,249 @@ export class Player {
     // dash in facing direction
     this.dashDir.set(0, 0, 1).applyQuaternion(this.mesh.quaternion).normalize();
     this.iFrames = CONFIG.DASH_DURATION + 0.05;
+    return true;
+  }
+
+  /* ── Sobek abilities ── */
+
+  grantSobekName() {
+    this.hasSobekName = true;
+    // add tail if not already present
+    if (!this.tailGroup) {
+      this._buildTail(this.mesh);
+    }
+  }
+
+  grantAnubisName() {
+    this.hasAnubisName = true;
+  }
+
+  tryEarthquake() {
+    if (!this.hasAnubisName || this.earthquakeCooldown > 0) return false;
+    this.earthquakeCooldown = CONFIG.ANUBIS_EARTHQUAKE_COOLDOWN;
+    return true;
+  }
+
+  tryScream() {
+    if (!this.hasAnubisName || this.screamCooldown > 0) return false;
+    this.screamCooldown = CONFIG.ANUBIS_SCREAM_COOLDOWN;
+    return true;
+  }
+
+  tryMount() {
+    if (!this.hasSobekName || this.mountCooldown > 0) return false;
+    if (!this.mountActive) {
+      this.mountActive = true;
+      this._spawnMountMesh();
+    }
+    return true;
+  }
+
+  releaseMount() {
+    if (!this.mountActive) return;
+    this.mountActive = false;
+    this.mountCooldown = CONFIG.SOBEK_MOUNT_COOLDOWN;
+    this._removeMountMesh();
+  }
+
+  _spawnMountMesh() {
+    if (this.mountMesh) return;
+    const M = (c) => pixelMat(c, 'scales');
+    const green = M(0x2a5a2a);
+    const greenLt = M(0x3a6a3a);
+    const darkGreen = M(0x1e4a1e);
+    const greenSpine = M(0x1a4a1a);
+    const gold = M(0xdaa520);
+    const goldBright = M(0xffcc33);
+    const eyeMat = new THREE.MeshLambertMaterial({ color: 0xffcc00, emissive: 0xffaa00, emissiveIntensity: 0.5, flatShading: true });
+    const white = M(0xeeeeee);
+
+    const mount = new THREE.Group();
+
+    // ── BODY — long, wide, sturdy ──
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.35, 2.0, 6), green);
+    body.position.set(0, 0, 0);
+    body.rotation.x = Math.PI / 2;
+    mount.add(body);
+    // belly
+    const belly = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.3, 1.8, 6), darkGreen);
+    belly.position.set(0, -0.15, 0);
+    belly.rotation.x = Math.PI / 2;
+    mount.add(belly);
+
+    // ── SPINE RIDGES ──
+    for (let i = 0; i < 10; i++) {
+      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 4), greenSpine);
+      spine.position.set(0, 0.2, -0.7 + i * 0.16);
+      spine.rotation.z = Math.PI / 4;
+      mount.add(spine);
+    }
+
+    // ── SADDLE AREA — gold pad where player sits ──
+    const saddle = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.06, 5), gold);
+    saddle.position.set(0, 0.18, -0.1);
+    mount.add(saddle);
+    // saddle rim front
+    const saddleFront = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.12, 5), goldBright);
+    saddleFront.position.set(0, 0.2, 0.18);
+    mount.add(saddleFront);
+    // saddle rim back
+    const saddleBack = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.1, 5), goldBright);
+    saddleBack.position.set(0, 0.2, -0.38);
+    mount.add(saddleBack);
+
+    // ── HEAD — wide crocodile head ──
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.28, 0.5, 5), green);
+    head.position.set(0, 0.08, 1.2);
+    head.rotation.x = Math.PI / 2;
+    mount.add(head);
+    // snout — long
+    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.6, 5), green);
+    snout.position.set(0, 0.04, 1.7);
+    snout.rotation.x = Math.PI / 2;
+    mount.add(snout);
+    // snout ridge
+    const snoutRidge = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.55, 5), greenSpine);
+    snoutRidge.position.set(0, 0.16, 1.65);
+    snoutRidge.rotation.x = Math.PI / 2;
+    mount.add(snoutRidge);
+    // lower jaw
+    const jaw = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.5, 5), darkGreen);
+    jaw.position.set(0, -0.06, 1.6);
+    jaw.rotation.x = Math.PI / 2;
+    mount.add(jaw);
+    // teeth
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.04, 4), white);
+      tooth.position.set(side * 0.18, 0.0, 1.4 + Math.floor(i / 2) * 0.15);
+      mount.add(tooth);
+    }
+    // eyes
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 5, 4), eyeMat);
+    eyeL.position.set(-0.26, 0.2, 1.25);
+    mount.add(eyeL);
+    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.04, 5, 4), eyeMat);
+    eyeR.position.set(0.26, 0.2, 1.25);
+    mount.add(eyeR);
+    // nostrils
+    const nostrilMat = M(0x0a2a0a);
+    const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 4, 3), nostrilMat);
+    nostrilL.position.set(-0.12, 0.1, 2.0);
+    mount.add(nostrilL);
+    const nostrilR = new THREE.Mesh(new THREE.SphereGeometry(0.025, 4, 3), nostrilMat);
+    nostrilR.position.set(0.12, 0.1, 2.0);
+    mount.add(nostrilR);
+
+    // ── TAIL — 3 segments ──
+    this._mountTailSegs = [];
+    const tail1 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.2, 0.5, 5), green);
+    tail1.position.set(0, 0, -1.2);
+    tail1.rotation.x = Math.PI / 2;
+    mount.add(tail1);
+    this._mountTailSegs.push(tail1);
+    const tail2 = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.45, 5), greenLt);
+    tail2.position.set(0, 0, -1.6);
+    tail2.rotation.x = Math.PI / 2;
+    mount.add(tail2);
+    this._mountTailSegs.push(tail2);
+    const tail3 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.35, 5), darkGreen);
+    tail3.position.set(0, 0, -1.95);
+    tail3.rotation.x = Math.PI / 2;
+    mount.add(tail3);
+    this._mountTailSegs.push(tail3);
+
+    // ── LEGS — thick, powerful ──
+    const legGeo = new THREE.CylinderGeometry(0.1, 0.09, 0.22, 5);
+    const legFL = new THREE.Mesh(legGeo, darkGreen);
+    legFL.position.set(-0.4, -0.22, 0.65);
+    mount.add(legFL);
+    const legFR = new THREE.Mesh(legGeo, darkGreen);
+    legFR.position.set(0.4, -0.22, 0.65);
+    mount.add(legFR);
+    const legBL = new THREE.Mesh(legGeo, darkGreen);
+    legBL.position.set(-0.4, -0.22, -0.55);
+    mount.add(legBL);
+    const legBR = new THREE.Mesh(legGeo, darkGreen);
+    legBR.position.set(0.4, -0.22, -0.55);
+    mount.add(legBR);
+    this._mountLegs = [legFL, legFR, legBL, legBR];
+
+    // ── GOLD CHAINS — draped over body ──
+    for (let i = 0; i < 8; i++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.01, 3, 5), gold);
+      link.position.set(-0.35 + i * 0.1, 0.18, 0.5);
+      mount.add(link);
+    }
+    for (let i = 0; i < 8; i++) {
+      const link = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.01, 3, 5), gold);
+      link.position.set(-0.35 + i * 0.1, 0.18, -0.4);
+      mount.add(link);
+    }
+    // gold medallion on head
+    const medallion = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), goldBright);
+    medallion.position.set(0, 0.2, 1.2);
+    mount.add(medallion);
+
+    // position croc at ground level, raise player body to sit on top
+    mount.position.set(0, 0, 0.3);
+    this.mountMesh = mount;
+    this.mesh.add(this.mountMesh);
+
+    // save pre-mount positions
+    this._preMountUpperBodyY = this.upperBody.position.y;
+    this._preMountLegLY = this.leftLeg.position.y;
+    this._preMountLegRY = this.rightLeg.position.y;
+    // raise player body up to sit on the croc's back
+    const rideHeight = 0.45;
+    this.upperBody.position.y += rideHeight;
+    this.leftLeg.position.y += rideHeight;
+    this.rightLeg.position.y += rideHeight;
+    // raise tail too if present
+    if (this.tailGroup) this.tailGroup.position.y += rideHeight;
+    // bend legs to riding pose — straddling the croc
+    this.leftLeg.rotation.x = 0.6;
+    this.rightLeg.rotation.x = 0.6;
+    this.leftLeg.rotation.z = 0.25;
+    this.rightLeg.rotation.z = -0.25;
+  }
+
+  _removeMountMesh() {
+    if (this.mountMesh) {
+      this.mesh.remove(this.mountMesh);
+      this.mountMesh = null;
+      this._mountTailSegs = null;
+      this._mountLegs = null;
+      // reset riding pose — restore original positions
+      this.upperBody.position.y = this._preMountUpperBodyY || 0;
+      this.leftLeg.position.y = this._preMountLegLY || 0.65;
+      this.rightLeg.position.y = this._preMountLegRY || 0.65;
+      if (this.tailGroup) this.tailGroup.position.y = 0.68;
+      this.leftLeg.rotation.x = 0;
+      this.rightLeg.rotation.x = 0;
+      this.leftLeg.rotation.z = 0;
+      this.rightLeg.rotation.z = 0;
+    }
+  }
+
+  trySummon() {
+    if (!this.hasSobekName || this.summonCooldown > 0 || this.summonActive) return null;
+    this.summonActive = true;
+    this.summonTimer = CONFIG.SOBEK_SUMMON_DURATION;
+    this.summonCooldown = 0; // cooldown starts after crocs expire
+    // Return player position so Game.js can spawn the crocodile entities
+    return this.mesh.position.clone();
+  }
+
+  tryDodge() {
+    if (this.dodgeTimer > 0 || this.dodgeCooldown > 0) return false;
+    this.dodgeTimer = CONFIG.DODGE_DURATION;
+    this.dodgeCooldown = CONFIG.DODGE_COOLDOWN;
+    // sidestep perpendicular to facing direction, alternating left/right
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.mesh.quaternion).normalize();
+    this.dodgeDir.copy(right).multiplyScalar(this._dodgeSide);
+    this._dodgeSide *= -1;
+    this.iFrames = CONFIG.DODGE_DURATION + 0.08;
     return true;
   }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { pixelMat } from './PixelTextures.js';
 
 const _dir = new THREE.Vector3();
 
@@ -36,12 +37,21 @@ export class Enemy {
     this.hitDealt = false;
     this.dropsMapFragment = false;
     this.dropsWeapon = null; // weapon key or null
+    this.dropsArmor = null; // armor key or null
     this._walkCycle = Math.random() * Math.PI * 2; // offset so they don't all sync
     this._idleTime = Math.random() * Math.PI * 2;
     this._atkPhase = 0;   // 0=none 1=raise 2=slash 3=follow 4=recover
     this._atkTime = 0;
     this._moveBlend = 0;  // smooth idle/move blend
     this._hitRecoil = 0;  // recoil timer when hit
+
+    // burn (DoT) tracking
+    this.burnTimer = 0;
+    this.burnTickTimer = 0;
+    this.burnDamage = 0;
+    this.burnInterval = 0;
+    this._fireParticles = null;
+    this._fireAnimTime = 0;
 
     // build mesh
     this.mesh = this._build(type);
@@ -58,23 +68,23 @@ export class Enemy {
     const g = new THREE.Group();
     const isMiniboss = type === 'miniboss';
     const s = isMiniboss ? 1.4 : 1.0;
-    const M = (c) => new THREE.MeshLambertMaterial({ color: c, flatShading: true });
+    const M = (c) => pixelMat(c, 'bone');
     const bone   = M(CONFIG.COLOR_SKELETON);
     const boneDk = M(CONFIG.COLOR_SKELETON_DARK);
     const eyeMat = new THREE.MeshLambertMaterial({ color: CONFIG.COLOR_SKELETON_EYE, emissive: CONFIG.COLOR_SKELETON_EYE, emissiveIntensity: 0.9 });
 
     // ── SKULL ──
     // cranium
-    const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.32 * s, 0.3 * s, 0.32 * s), bone);
+    const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.24 * s, 0.24 * s, 0.24 * s), bone);
     cranium.position.y = 1.48 * s;
     g.add(cranium);
     // brow ridge
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.12 * s), boneDk);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.34 * s), boneDk);
     brow.position.set(0, 1.52 * s, 0.14 * s);
     g.add(brow);
     // eye sockets (dark recesses)
     const socketMat = M(0x332211);
-    const socketGeo = new THREE.BoxGeometry(0.1 * s, 0.08 * s, 0.06 * s);
+    const socketGeo = new THREE.BoxGeometry(0.075 * s, 0.075 * s, 0.075 * s);
     const sockL = new THREE.Mesh(socketGeo, socketMat);
     sockL.position.set(-0.08 * s, 1.47 * s, 0.16 * s);
     g.add(sockL);
@@ -82,7 +92,7 @@ export class Enemy {
     sockR.position.set(0.08 * s, 1.47 * s, 0.16 * s);
     g.add(sockR);
     // glowing red eyes inside sockets
-    const eyeGeo = new THREE.BoxGeometry(0.06 * s, 0.06 * s, 0.04 * s);
+    const eyeGeo = new THREE.BoxGeometry(0.045 * s, 0.045 * s, 0.045 * s);
     const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
     eyeL.position.set(-0.08 * s, 1.47 * s, 0.18 * s);
     g.add(eyeL);
@@ -90,11 +100,12 @@ export class Enemy {
     eyeR.position.set(0.08 * s, 1.47 * s, 0.18 * s);
     g.add(eyeR);
     // jaw
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.24 * s, 0.08 * s, 0.2 * s), boneDk);
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.18 * s, 0.072 * s, 0.153 * s), boneDk);
     jaw.position.set(0, 1.32 * s, 0.04 * s);
     g.add(jaw);
     // teeth
-    const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.18 * s, 0.03 * s, 0.04 * s), bone);
+    const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.126 * s, 0.03 * s, 0.126 * s), bone);
+    teeth.rotation.x = Math.PI;
     teeth.position.set(0, 1.35 * s, 0.14 * s);
     g.add(teeth);
 
@@ -106,7 +117,7 @@ export class Enemy {
     // ribs (3 pairs of angled boxes)
     for (let i = 0; i < 3; i++) {
       const ry = (1.18 - i * 0.12) * s;
-      const ribGeo = new THREE.BoxGeometry(0.22 * s, 0.04 * s, 0.12 * s);
+      const ribGeo = new THREE.BoxGeometry(0.22 * s, 0.04 * s, 0.04 * s);
       const ribL = new THREE.Mesh(ribGeo, bone);
       ribL.position.set(-0.14 * s, ry, 0.02 * s);
       ribL.rotation.z = 0.2;
@@ -117,7 +128,7 @@ export class Enemy {
       g.add(ribR);
     }
     // pelvis
-    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.3 * s, 0.1 * s, 0.16 * s), boneDk);
+    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.3 * s, 0.1 * s, 0.3 * s), boneDk);
     pelvis.position.y = 0.72 * s;
     g.add(pelvis);
 
@@ -132,7 +143,7 @@ export class Enemy {
     const forearmL = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.26 * s, 0.08 * s), boneDk);
     forearmL.position.y = -0.32;
     lArm.add(forearmL);
-    const handL = new THREE.Mesh(new THREE.BoxGeometry(0.1 * s, 0.1 * s, 0.06 * s), bone);
+    const handL = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.075 * s, 0.075 * s), bone);
     handL.position.y = -0.48;
     lArm.add(handL);
     g.add(lArm);
@@ -146,7 +157,7 @@ export class Enemy {
     const forearmR = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.26 * s, 0.08 * s), boneDk);
     forearmR.position.y = -0.32;
     this.rightArm.add(forearmR);
-    const handR = new THREE.Mesh(new THREE.BoxGeometry(0.1 * s, 0.1 * s, 0.06 * s), bone);
+    const handR = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.075 * s, 0.075 * s), bone);
     handR.position.y = -0.48;
     this.rightArm.add(handR);
     g.add(this.rightArm);
@@ -157,21 +168,21 @@ export class Enemy {
     this.weaponGroup.rotation.x = -Math.PI / 2; // blade points forward
     if (isMiniboss) {
       const bladeMat = M(0x666666);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, 0.2), bladeMat);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 0.2), bladeMat);
       blade.position.y = -0.4;
       this.weaponGroup.add(blade);
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.0, 0.22), M(0x888899));
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.0, 0.22), M(0x888899));
       edge.position.y = -0.4;
       edge.position.x = 0.05;
       this.weaponGroup.add(edge);
-      const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.35), M(0x553322));
+      const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.06), M(0x553322));
       hilt.position.y = 0.2;
       this.weaponGroup.add(hilt);
     } else {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.1), M(0x999999));
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.1), M(0x999999));
       blade.position.y = -0.2;
       this.weaponGroup.add(blade);
-      const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.2), M(0x664422));
+      const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.04), M(0x664422));
       hilt.position.y = 0.1;
       this.weaponGroup.add(hilt);
     }
@@ -189,7 +200,7 @@ export class Enemy {
     const tibiaL = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.28 * s, 0.08 * s), boneDk);
     tibiaL.position.y = -0.42 * s;
     this.leftLeg.add(tibiaL);
-    const footL = new THREE.Mesh(new THREE.BoxGeometry(0.1 * s, 0.06 * s, 0.16 * s), bone);
+    const footL = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.045 * s, 0.12 * s), bone);
     footL.position.set(0, -0.58 * s, 0.03 * s);
     this.leftLeg.add(footL);
     g.add(this.leftLeg);
@@ -202,7 +213,7 @@ export class Enemy {
     const tibiaR = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.28 * s, 0.08 * s), boneDk);
     tibiaR.position.y = -0.42 * s;
     this.rightLeg.add(tibiaR);
-    const footR = new THREE.Mesh(new THREE.BoxGeometry(0.1 * s, 0.06 * s, 0.16 * s), bone);
+    const footR = new THREE.Mesh(new THREE.BoxGeometry(0.075 * s, 0.045 * s, 0.12 * s), bone);
     footR.position.set(0, -0.58 * s, 0.03 * s);
     this.rightLeg.add(footR);
     g.add(this.rightLeg);
@@ -215,17 +226,17 @@ export class Enemy {
       crownBase.position.y = 1.64 * s;
       g.add(crownBase);
       for (let i = 0; i < 4; i++) {
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 4), crownMat);
+        const spike = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.14, 0.056), crownMat);
         const angle = (i / 4) * Math.PI * 2;
         spike.position.set(Math.cos(angle) * 0.13 * s, 1.72 * s, Math.sin(angle) * 0.13 * s);
         g.add(spike);
       }
       // shoulder armor plates
       const armorMat = M(CONFIG.COLOR_MINIBOSS_ARMOR);
-      const shoulderL = new THREE.Mesh(new THREE.BoxGeometry(0.2 * s, 0.12, 0.22 * s), armorMat);
+      const shoulderL = new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.12, 0.22 * s), armorMat);
       shoulderL.position.set(-0.32 * s, 1.28 * s, 0);
       g.add(shoulderL);
-      const shoulderR = new THREE.Mesh(new THREE.BoxGeometry(0.2 * s, 0.12, 0.22 * s), armorMat);
+      const shoulderR = new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.12, 0.22 * s), armorMat);
       shoulderR.position.set(0.32 * s, 1.28 * s, 0);
       g.add(shoulderR);
     }
@@ -254,6 +265,109 @@ export class Enemy {
     return g;
   }
 
+  applyBurn(damage, interval, duration) {
+    this.burnDamage = damage;
+    this.burnInterval = interval;
+    this.burnTimer = duration;
+    this.burnTickTimer = interval; // first tick after one interval
+    this._spawnFireVFX();
+  }
+
+  _spawnFireVFX() {
+    if (this._fireParticles) return; // already on fire
+    const s = this.type === 'miniboss' ? 1.4 : 1.0;
+    // fire materials — layered from hot core to outer smoke
+    const coreWhite = new THREE.MeshLambertMaterial({ color: 0xffffcc, emissive: 0xffeeaa, emissiveIntensity: 1.0, flatShading: true });
+    const coreYellow = new THREE.MeshLambertMaterial({ color: 0xffdd33, emissive: 0xffcc00, emissiveIntensity: 0.9, flatShading: true });
+    const midOrange = new THREE.MeshLambertMaterial({ color: 0xff8800, emissive: 0xff6600, emissiveIntensity: 0.7, flatShading: true });
+    const outerRed = new THREE.MeshLambertMaterial({ color: 0xff3300, emissive: 0xcc2200, emissiveIntensity: 0.5, flatShading: true });
+    const deepRed = new THREE.MeshLambertMaterial({ color: 0xaa1100, emissive: 0x881100, emissiveIntensity: 0.4, flatShading: true });
+    const smokeMat = new THREE.MeshLambertMaterial({ color: 0x332222, flatShading: true, transparent: true, opacity: 0.4 });
+    const sparkMat = new THREE.MeshLambertMaterial({ color: 0xffff88, emissive: 0xffdd44, emissiveIntensity: 1.0, flatShading: true });
+    const particles = [];
+    const spread = 0.35 * s;
+    const h = 1.6 * s;
+    // core flames — bright white/yellow at center
+    for (let i = 0; i < 5; i++) {
+      const y = (0.3 + i * 0.25) * s;
+      const sz = 0.08 + Math.random() * 0.06;
+      const mat = i < 2 ? coreWhite : coreYellow;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.96, sz * 0.96, sz * 0.96), mat);
+      p.position.set((Math.random() - 0.5) * 0.15 * s, y, (Math.random() - 0.5) * 0.15 * s);
+      p._baseY = y; p._baseX = p.position.x; p._baseZ = p.position.z;
+      p._freq = 3 + Math.random() * 3; p._phase = Math.random() * 6.28;
+      p._rise = 0.1 + Math.random() * 0.06;
+      this.mesh.add(p); particles.push(p);
+    }
+    // mid flames — orange, wider spread
+    for (let i = 0; i < 8; i++) {
+      const y = (0.15 + Math.random() * 1.3) * s;
+      const sz = 0.06 + Math.random() * 0.08;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.84, sz * 0.84, sz * 0.84), midOrange);
+      p.position.set((Math.random() - 0.5) * spread, y, (Math.random() - 0.5) * spread);
+      p._baseY = y; p._baseX = p.position.x; p._baseZ = p.position.z;
+      p._freq = 2.5 + Math.random() * 3.5; p._phase = Math.random() * 6.28;
+      p._rise = 0.08 + Math.random() * 0.05;
+      this.mesh.add(p); particles.push(p);
+    }
+    // outer flames — red, largest spread
+    for (let i = 0; i < 6; i++) {
+      const y = (0.2 + Math.random() * 1.0) * s;
+      const sz = 0.05 + Math.random() * 0.07;
+      const mat = i < 3 ? outerRed : deepRed;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.9, sz * 0.9, sz * 0.9), mat);
+      p.position.set((Math.random() - 0.5) * spread * 1.2, y, (Math.random() - 0.5) * spread * 1.2);
+      p._baseY = y; p._baseX = p.position.x; p._baseZ = p.position.z;
+      p._freq = 2 + Math.random() * 3; p._phase = Math.random() * 6.28;
+      p._rise = 0.06 + Math.random() * 0.04;
+      this.mesh.add(p); particles.push(p);
+    }
+    // flame tips — small bright pieces that rise highest
+    for (let i = 0; i < 4; i++) {
+      const y = (0.8 + Math.random() * 0.7) * s;
+      const sz = 0.03 + Math.random() * 0.04;
+      const mat = i < 2 ? coreYellow : sparkMat;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(sz * 1.02, sz * 1.02, sz * 1.02), mat);
+      p.position.set((Math.random() - 0.5) * 0.2 * s, y, (Math.random() - 0.5) * 0.2 * s);
+      p._baseY = y; p._baseX = p.position.x; p._baseZ = p.position.z;
+      p._freq = 4 + Math.random() * 4; p._phase = Math.random() * 6.28;
+      p._rise = 0.15 + Math.random() * 0.1;
+      this.mesh.add(p); particles.push(p);
+    }
+    // sparks — tiny bright specks that jump high
+    for (let i = 0; i < 5; i++) {
+      const y = (0.4 + Math.random() * 0.8) * s;
+      const sz = 0.02 + Math.random() * 0.02;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.75, sz * 0.75, sz * 0.75), sparkMat);
+      p.position.set((Math.random() - 0.5) * spread, y, (Math.random() - 0.5) * spread);
+      p._baseY = y; p._baseX = p.position.x; p._baseZ = p.position.z;
+      p._freq = 5 + Math.random() * 5; p._phase = Math.random() * 6.28;
+      p._rise = 0.2 + Math.random() * 0.15;
+      this.mesh.add(p); particles.push(p);
+    }
+    // smoke wisps — dark, rise above the fire
+    for (let i = 0; i < 3; i++) {
+      const y = (1.2 + Math.random() * 0.5) * s;
+      const sz = 0.08 + Math.random() * 0.06;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.75, sz * 0.75, sz * 0.75), smokeMat);
+      p.position.set((Math.random() - 0.5) * 0.2 * s, y, (Math.random() - 0.5) * 0.2 * s);
+      p._baseY = y; p._baseX = p.position.x; p._baseZ = p.position.z;
+      p._freq = 1.5 + Math.random() * 1.5; p._phase = Math.random() * 6.28;
+      p._rise = 0.12 + Math.random() * 0.08;
+      this.mesh.add(p); particles.push(p);
+    }
+    this._fireParticles = particles;
+    this._fireAnimTime = 0;
+  }
+
+  _removeFireVFX() {
+    if (!this._fireParticles) return;
+    for (const p of this._fireParticles) {
+      this.mesh.remove(p);
+    }
+    this._fireParticles = null;
+  }
+
   takeDamage(amount) {
     if (!this.alive) return;
     this.hp -= amount;
@@ -274,11 +388,45 @@ export class Enemy {
 
   die() {
     this.alive = false;
+    this._removeFireVFX();
     this.scene.remove(this.mesh);
   }
 
   update(dt, playerPos) {
     if (!this.alive) return;
+
+    // burn DoT
+    if (this.burnTimer > 0) {
+      this.burnTimer -= dt;
+      this.burnTickTimer -= dt;
+      if (this.burnTickTimer <= 0) {
+        this.takeDamage(this.burnDamage);
+        this.burnTickTimer += this.burnInterval;
+        if (!this.alive) return;
+      }
+      // animate fire particles
+      if (this._fireParticles) {
+        this._fireAnimTime += dt;
+        const t = this._fireAnimTime;
+        for (const p of this._fireParticles) {
+          // rise + wave motion
+          const rise = p._rise || 0.08;
+          p.position.y = p._baseY + Math.sin(t * p._freq + p._phase) * rise + Math.abs(Math.sin(t * 3.5 + p._phase)) * rise * 0.5;
+          p.position.x = p._baseX + Math.sin(t * p._freq * 0.7 + p._phase + 1.0) * 0.07;
+          p.position.z = p._baseZ + Math.sin(t * p._freq * 0.6 + p._phase + 2.0) * 0.07;
+          // flicker scale + rotation
+          const flicker = 0.5 + 0.5 * Math.sin(t * p._freq * 2.5 + p._phase);
+          p.scale.setScalar(flicker);
+          p.rotation.y = t * p._freq * 0.3;
+          p.rotation.z = Math.sin(t * 2 + p._phase) * 0.3;
+        }
+      }
+      if (this.burnTimer <= 0) {
+        this.burnTimer = 0;
+        this.burnDamage = 0;
+        this._removeFireVFX();
+      }
+    }
 
     // hp bar billboard
     this.hpBar.lookAt(
@@ -461,13 +609,14 @@ export class Enemy {
 
 /* ── Enemy manager ── */
 export class EnemyManager {
-  constructor(scene) {
+  constructor(scene, dungeonLevel) {
     this.scene = scene;
+    this.dungeonLevel = dungeonLevel || 1;
     this.enemies = [];
   }
 
   spawnForRoom(room, isBossNearby) {
-    if (room.enemiesSpawned || room.type === 'entrance' || room.type === 'boss') return;
+    if (room.enemiesSpawned || room.type === 'entrance' || room.type === 'boss' || room.type === 'sobek_boss' || room.type === 'quiz_chamber' || room.type === 'cookie_chamber') return;
     room.enemiesSpawned = true;
 
     const S = CONFIG.ROOM_SIZE;
@@ -476,9 +625,25 @@ export class EnemyManager {
 
     if (room.type === 'miniboss') {
       const e = new Enemy(this.scene, 'miniboss', new THREE.Vector3(cx, 0, cz));
+      // scale up minibosses in Sobek's pyramid
+      if (this.dungeonLevel >= 5) {
+        e.maxHp = 40;
+        e.hp = e.maxHp;
+        e.damage = CONFIG.MINIBOSS_DAMAGE * 1.5;
+        e.speed = CONFIG.MINIBOSS_SPEED * 1.2;
+        e.gold = CONFIG.MINIBOSS_GOLD * 2;
+      }
       // miniboss drops weapon upgrade or map fragment
-      const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k => CONFIG.WEAPONS[k].tier >= 1);
-      e.dropsWeapon = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
+      const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k =>
+        CONFIG.WEAPONS[k].tier >= 1 && (this.dungeonLevel >= 5 || k !== 'the_sinner')
+      );
+      // miniboss drops either a weapon or armor
+      if (Math.random() < 0.55) {
+        const armorKeys = Object.keys(CONFIG.ARMORS).filter(k => CONFIG.ARMORS[k].tier >= 1 && (this.dungeonLevel >= 10 || k !== 'corrupted'));
+        if (armorKeys.length > 0) e.dropsArmor = armorKeys[Math.floor(Math.random() * armorKeys.length)];
+      } else {
+        e.dropsWeapon = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
+      }
       e.dropsMapFragment = true;
       this.enemies.push(e);
       return;
@@ -492,9 +657,29 @@ export class EnemyManager {
       const ox = (Math.random() - 0.5) * (S * 0.6);
       const oz = (Math.random() - 0.5) * (S * 0.6);
       const e = new Enemy(this.scene, 'skeleton', new THREE.Vector3(cx + ox, 0, cz + oz));
+      // scale up skeletons in Sobek's pyramid (level 5+)
+      if (this.dungeonLevel >= 5) {
+        e.maxHp = 20;
+        e.hp = e.maxHp;
+        e.damage = CONFIG.SKELETON_DAMAGE * 2;
+        e.speed = CONFIG.SKELETON_SPEED * 1.3;
+        e.attackSpeed = CONFIG.SKELETON_ATTACK_SPEED * 1.2;
+        e.gold = CONFIG.SKELETON_GOLD * 3;
+      }
       // first skeleton at entrance adjacent room can have map fragment
       if (i === 0 && room.hasMapFragment) {
         e.dropsMapFragment = true;
+      }
+      // chance to drop a weapon or armor
+      const dropRoll = Math.random();
+      if (dropRoll < 0.12) {
+        const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k =>
+          CONFIG.WEAPONS[k].tier >= 1 && (this.dungeonLevel >= 5 || k !== 'the_sinner')
+        );
+        e.dropsWeapon = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
+      } else if (dropRoll < 0.22) {
+        const armorKeys = Object.keys(CONFIG.ARMORS).filter(k => CONFIG.ARMORS[k].tier >= 1 && (this.dungeonLevel >= 10 || k !== 'corrupted'));
+        if (armorKeys.length > 0) e.dropsArmor = armorKeys[Math.floor(Math.random() * armorKeys.length)];
       }
       this.enemies.push(e);
     }

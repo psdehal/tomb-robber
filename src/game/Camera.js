@@ -53,12 +53,8 @@ export class OrbitCamera {
     // target yaw = behind player + any manual offset
     const targetYaw = this._playerYaw + this._manualYawOffset;
 
-    // smoothly lerp camera yaw toward target (dt-based for frame-rate independence)
-    let diff = targetYaw - this.yaw;
-    // normalize to [-PI, PI]
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    this.yaw += diff * CONFIG.CAM_YAW_LERP * dt;
+    // snap camera yaw to always stay behind the player
+    this.yaw = targetYaw;
 
     // target position (player + Y offset), also dt-smoothed
     this._pos.set(playerPos.x, playerPos.y + CONFIG.CAM_Y_OFFSET, playerPos.z);

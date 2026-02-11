@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { pixelMat } from './PixelTextures.js';
 
 class LootItem {
   constructor(scene, type, value, position) {
@@ -21,30 +22,39 @@ class LootItem {
     let mat;
     switch (type) {
       case 'weapon':
-        mat = new THREE.MeshLambertMaterial({ color: 0xccccff, emissive: 0x4444aa, emissiveIntensity: 0.3, flatShading: true });
-        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.1), mat));
+        mat = pixelMat(0xccccff, 'metal', { emissive: new THREE.Color(0x4444aa), emissiveIntensity: 0.3 });
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), mat));
         break;
       case 'gold':
-        mat = new THREE.MeshLambertMaterial({ color: 0xffcc00, emissive: 0xffaa00, emissiveIntensity: 0.4, flatShading: true });
-        g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 6), mat));
+        mat = pixelMat(0xffcc00, 'gold', { emissive: new THREE.Color(0xffaa00), emissiveIntensity: 0.4 });
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.4), mat));
         break;
       case 'health':
         mat = new THREE.MeshLambertMaterial({ color: 0xff4444, emissive: 0xff0000, emissiveIntensity: 0.3, flatShading: true });
-        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.25), mat));
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.21, 0.21), mat));
         // cross shape
         const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.08), mat);
         arm.position.y = 0.02;
         g.add(arm);
         break;
       case 'map_fragment':
-        mat = new THREE.MeshLambertMaterial({ color: 0xddcc88, emissive: 0xaa8844, emissiveIntensity: 0.2, flatShading: true });
-        g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.35), mat));
+        mat = pixelMat(0xddcc88, 'fabric', { emissive: new THREE.Color(0xaa8844), emissiveIntensity: 0.2 });
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.02), mat));
+        break;
+      case 'armor':
+        mat = pixelMat(0xddaa33, 'gold', { emissive: new THREE.Color(0xbb8822), emissiveIntensity: 0.3 });
+        // small chest/crate shape
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.25, 0.36), mat));
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.38),
+          pixelMat(0xeebb33, 'gold'));
+        lid.position.y = 0.14;
+        g.add(lid);
         break;
     }
 
     // glow ring
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.3, 0.4, 8),
+      new THREE.BoxGeometry(0.8, 0.02, 0.8),
       new THREE.MeshBasicMaterial({ color: CONFIG.LOOT_GLOW_COLOR, transparent: true, opacity: 0.3, side: THREE.DoubleSide })
     );
     ring.rotation.x = -Math.PI / 2;
@@ -115,6 +125,11 @@ export class LootManager {
       this.items.push(new LootItem(this.scene, 'weapon', enemy.dropsWeapon, pos.clone().add(new THREE.Vector3(-0.3, 0, 0))));
     }
 
+    // armor drop
+    if (enemy.dropsArmor) {
+      this.items.push(new LootItem(this.scene, 'armor', enemy.dropsArmor, pos.clone().add(new THREE.Vector3(0, 0, -0.3))));
+    }
+
     // map fragment drop
     if (enemy.dropsMapFragment) {
       this.items.push(new LootItem(this.scene, 'map_fragment', 1, pos.clone().add(new THREE.Vector3(0, 0, 0.3))));
@@ -154,6 +169,9 @@ export class LootManager {
         break;
       case 'map_fragment':
         player.mapFragments += item.value;
+        break;
+      case 'armor':
+        player.equipArmor(item.value);
         break;
     }
 
