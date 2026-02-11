@@ -116,328 +116,316 @@ export class Player {
     this.upperBody = new THREE.Group();
     g.add(this.upperBody);
 
-    // ── HELMET (high-detail voxel) ── ~15 pieces
+    // ── HELMET ── 14 pieces
     // Main helmet shell
-    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.38), armor);
+    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.36), armor);
     helmet.position.y = 1.62;
     this.upperBody.add(helmet);
-    // Front face plate — protruding overlay
-    const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.04), armorLt);
-    facePlate.position.set(0, 1.60, 0.20);
+    // Face plate — protrudes 0.06 forward, clearly visible depth
+    const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.06), armorLt);
+    facePlate.position.set(0, 1.60, 0.21);
     this.upperBody.add(facePlate);
-    // Side panels — shaped profile
-    const sidePanelL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.30, 0.34), armorDk);
-    sidePanelL.position.set(-0.20, 1.62, 0);
-    this.upperBody.add(sidePanelL);
-    const sidePanelR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.30, 0.34), armorDk);
-    sidePanelR.position.set(0.20, 1.62, 0);
-    this.upperBody.add(sidePanelR);
-    // Brow ridge — overhanging box above visor, wider than helmet
-    const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.10), armorLt);
-    browRidge.position.set(0, 1.72, 0.16);
+    // Brow ridge — wider than helmet, casts shadow over visor
+    const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.14), armorLt);
+    browRidge.position.set(0, 1.73, 0.14);
     this.upperBody.add(browRidge);
-    // Central ridge running front-to-back
-    const helmetRidge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.38), armorLt);
-    helmetRidge.position.y = 1.83;
-    this.upperBody.add(helmetRidge);
-    // Helmet top bevel — thin lighter box on top surface
-    const helmetBevel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.32), armorLt);
-    helmetBevel.position.y = 1.80;
-    this.upperBody.add(helmetBevel);
-    // T-visor: horizontal slit
-    const visorH = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.04, 0.06), visorMat);
-    visorH.position.set(0, 1.64, 0.18);
+    // Cheek guards — angular jaw profile, breaks up the box
+    const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.12), armorDk);
+    cheekL.position.set(-0.19, 1.55, 0.06);
+    this.upperBody.add(cheekL);
+    const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.12), armorDk);
+    cheekR.position.set(0.19, 1.55, 0.06);
+    this.upperBody.add(cheekR);
+    // Central crest — prominent metallic ridge
+    const helmetCrest = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.10, 0.40), metalTrim);
+    helmetCrest.position.y = 1.84;
+    this.upperBody.add(helmetCrest);
+    // Top cap — lighter surface
+    const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.03, 0.30), armorLt);
+    topCap.position.y = 1.79;
+    this.upperBody.add(topCap);
+    // Visor frame — metallic bar creates depth above slit
+    const visorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.02, 0.04), metalTrim);
+    visorFrame.position.set(0, 1.68, 0.25);
+    this.upperBody.add(visorFrame);
+    // T-visor: horizontal slit — pushed forward on face plate
+    const visorH = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.06), visorMat);
+    visorH.position.set(0, 1.65, 0.23);
     this.upperBody.add(visorH);
     // T-visor: vertical drop
-    const visorV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.06), visorMat);
-    visorV.position.set(0, 1.56, 0.18);
+    const visorV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.10, 0.06), visorMat);
+    visorV.position.set(0, 1.58, 0.23);
     this.upperBody.add(visorV);
-    // Glowing eyes behind visor slit
+    // Glowing eyes — recessed behind visor for layered depth
     const eyeGlow = new THREE.MeshLambertMaterial({ color: 0xff2200, emissive: 0xdd1100, emissiveIntensity: 0.9, flatShading: true });
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.03), eyeGlow);
-    eyeL.position.set(-0.08, 1.64, 0.17);
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.04), eyeGlow);
+    eyeL.position.set(-0.07, 1.65, 0.20);
     this.upperBody.add(eyeL);
-    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.03), eyeGlow);
-    eyeR.position.set(0.08, 1.64, 0.17);
+    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.04), eyeGlow);
+    eyeR.position.set(0.07, 1.65, 0.20);
     this.upperBody.add(eyeR);
-    // Chin guard
-    const chinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.08, 0.12), armorDk);
-    chinGuard.position.set(0, 1.42, 0.12);
+    // Chin guard — thick, protective
+    const chinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.10, 0.14), armorDk);
+    chinGuard.position.set(0, 1.43, 0.10);
     this.upperBody.add(chinGuard);
-    // Rear neck guard — extends down behind helmet
-    const neckGuard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.06), armorDk);
-    neckGuard.position.set(0, 1.44, -0.20);
+    // Neck guard — rear protection, extends down
+    const neckGuard = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.14, 0.06), armorDk);
+    neckGuard.position.set(0, 1.44, -0.19);
     this.upperBody.add(neckGuard);
-    // Edge highlights — thin reflection strips (weapon-style)
-    const edgeStripL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.32, 0.008), metalTrim);
-    edgeStripL.position.set(-0.19, 1.62, 0.19);
-    this.upperBody.add(edgeStripL);
-    const edgeStripR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.32, 0.008), metalTrim);
-    edgeStripR.position.set(0.19, 1.62, 0.19);
-    this.upperBody.add(edgeStripR);
 
-    // ── TORSO (high-detail voxel) ── ~18 pieces
-    // Core torso box
-    const torsoCore = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.55, 0.44), armorDk);
+    // ── TORSO ── 15 pieces
+    // Core body
+    const torsoCore = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.56, 0.42), armorDk);
     torsoCore.position.y = 1.08;
     this.upperBody.add(torsoCore);
-    // Front chest plate overlay — thickened
-    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.08), armorLt);
-    chestPlate.position.set(0, 1.12, 0.22);
+    // Chest plate — protrudes 0.05+ forward, clearly reads as armor
+    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 0.08), armorLt);
+    chestPlate.position.set(0, 1.14, 0.23);
     this.upperBody.add(chestPlate);
-    // Pectoral split — thin vertical dark line dividing chest L/R
-    const pecSplit = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.36, 0.02), armorDk);
-    pecSplit.position.set(0, 1.14, 0.27);
+    // Chest plate bottom lip — metallic seam, visible edge
+    const chestLip = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.06), metalTrim);
+    chestLip.position.set(0, 0.96, 0.25);
+    this.upperBody.add(chestLip);
+    // Pectoral split — dark line dividing chest
+    const pecSplit = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.30, 0.03), armorDk);
+    pecSplit.position.set(0, 1.14, 0.28);
     this.upperBody.add(pecSplit);
-    // Chest panel lines — horizontal armor segment seams
-    const panelLine1 = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.015, 0.02), armorDk);
-    panelLine1.position.set(0, 1.24, 0.27);
-    this.upperBody.add(panelLine1);
-    const panelLine2 = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.015, 0.02), armorDk);
-    panelLine2.position.set(0, 1.04, 0.27);
-    this.upperBody.add(panelLine2);
-    // Back plate overlay
-    const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.38, 0.06), armor);
+    // Back plate
+    const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.06), armor);
     backPlate.position.set(0, 1.12, -0.22);
     this.upperBody.add(backPlate);
-    // Back groove lines — horizontal detail
-    const backGroove1 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.015, 0.02), armorDk);
-    backGroove1.position.set(0, 1.22, -0.26);
-    this.upperBody.add(backGroove1);
-    const backGroove2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.015, 0.02), armorDk);
-    backGroove2.position.set(0, 1.04, -0.26);
-    this.upperBody.add(backGroove2);
-    // Silver center stripe on front
-    const centerStripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.04), metalTrim);
+    // Center stripe — metallic, readable at distance
+    const centerStripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.04), metalTrim);
     centerStripe.position.set(0, 1.12, 0.26);
     this.upperBody.add(centerStripe);
-    // Gorget — neck-to-torso transition piece
-    const gorget = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.40), armor);
-    gorget.position.y = 1.36;
+    // Gorget — helmet-to-torso transition
+    const gorget = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.40), armor);
+    gorget.position.y = 1.37;
     this.upperBody.add(gorget);
-    // Red collar band at neck
-    const collarBand = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.40), accent);
-    collarBand.position.y = 1.38;
+    // Collar band — accent color pop
+    const collarBand = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.04, 0.44), accent);
+    collarBand.position.y = 1.39;
     this.upperBody.add(collarBand);
-    // Abdominal plates — segmented abdomen below chest
-    const abdPlate1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.06), armor);
+    // Abdominal plates — segmented armor below chest
+    const abdPlate1 = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.07, 0.06), armor);
     abdPlate1.position.set(0, 0.92, 0.22);
     this.upperBody.add(abdPlate1);
-    const abdPlate2 = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.06), armorDk);
+    const abdPlate2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.06), armorDk);
     abdPlate2.position.set(0, 0.84, 0.22);
     this.upperBody.add(abdPlate2);
     // Belt
     const belt = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.46), armorDk);
     belt.position.y = 0.78;
     this.upperBody.add(belt);
-    // Belt buckle
-    const beltBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.06), accent);
+    // Belt buckle — larger, reads as accent
+    const beltBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, 0.06), accent);
     beltBuckle.position.set(0, 0.78, 0.24);
     this.upperBody.add(beltBuckle);
-    // Belt rivet — tiny accent detail
-    const beltRivet = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), metalTrim);
-    beltRivet.position.set(0, 0.78, 0.28);
-    this.upperBody.add(beltRivet);
-    // Tassets — hip guards flanking below belt
-    const tassetL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.12), armor);
-    tassetL.position.set(-0.18, 0.72, 0.12);
-    tassetL.rotation.z = 0.1;
+    // Buckle gem — metallic center detail
+    const buckleGem = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), metalTrim);
+    buckleGem.position.set(0, 0.78, 0.28);
+    this.upperBody.add(buckleGem);
+    // Tassets — hip guards, angled outward
+    const tassetL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.10), armor);
+    tassetL.position.set(-0.17, 0.71, 0.12);
+    tassetL.rotation.z = 0.12;
     this.upperBody.add(tassetL);
-    const tassetR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.12), armor);
-    tassetR.position.set(0.18, 0.72, 0.12);
-    tassetR.rotation.z = -0.1;
+    const tassetR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.10), armor);
+    tassetR.position.set(0.17, 0.71, 0.12);
+    tassetR.rotation.z = -0.12;
     this.upperBody.add(tassetR);
 
-    // ── PAULDRONS (high-detail voxel) ── ~14 pieces (7 per side)
+    // ── PAULDRONS ── 14 pieces (7 per side)
     for (const side of [-1, 1]) {
-      // Base plate
-      const pauldronBase = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.12, 0.40), armorLt);
-      pauldronBase.position.set(side * 0.38, 1.28, 0);
-      pauldronBase.rotation.z = side * -0.1;
+      // Base plate — wide shoulder guard
+      const pauldronBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), armorLt);
+      pauldronBase.position.set(side * 0.40, 1.30, 0);
+      pauldronBase.rotation.z = side * -0.12;
       this.upperBody.add(pauldronBase);
       // Upper plate
-      const pauldronUpper = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.34), armor);
-      pauldronUpper.position.set(side * 0.36, 1.38, 0);
+      const pauldronUpper = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.10, 0.36), armor);
+      pauldronUpper.position.set(side * 0.38, 1.42, 0);
       this.upperBody.add(pauldronUpper);
-      // Red accent strip under pauldron
-      const pAccent = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.36), accent);
-      pAccent.position.set(side * 0.37, 1.21, 0);
-      this.upperBody.add(pAccent);
-      // Edge rim — thin box around lower pauldron edge
-      const pRim = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.42), metalTrim);
-      pRim.position.set(side * 0.38, 1.22, 0);
-      this.upperBody.add(pRim);
-      // Top cap — small box on upper plate top
-      const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.16), armorLt);
-      pCap.position.set(side * 0.36, 1.44, 0);
+      // Top cap
+      const pCap = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.05, 0.20), armorLt);
+      pCap.position.set(side * 0.37, 1.49, 0);
       this.upperBody.add(pCap);
-      // Front lip — thin protruding box on front edge
-      const pFront = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.04), armorDk);
-      pFront.position.set(side * 0.38, 1.28, 0.20);
+      // Accent strip — color pop under pauldron
+      const pAccent = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 0.38), accent);
+      pAccent.position.set(side * 0.39, 1.23, 0);
+      this.upperBody.add(pAccent);
+      // Metal rim — edge definition
+      const pRim = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.02, 0.44), metalTrim);
+      pRim.position.set(side * 0.40, 1.23, 0);
+      this.upperBody.add(pRim);
+      // Front lip — extends forward
+      const pFront = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.05), armorDk);
+      pFront.position.set(side * 0.40, 1.30, 0.22);
       this.upperBody.add(pFront);
-      // Back lip — thin protruding box on back edge
-      const pBack = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.04), armorDk);
-      pBack.position.set(side * 0.38, 1.28, -0.20);
+      // Back lip
+      const pBack = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.05), armorDk);
+      pBack.position.set(side * 0.40, 1.30, -0.22);
       this.upperBody.add(pBack);
     }
 
-    // ── BACK CRYSTAL (emissive glow) ── ~4 pieces
-    // Crystal mount/base
-    const crystalBase = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.04), armorDk);
-    crystalBase.position.set(0, 1.15, -0.24);
+    // ── BACK CRYSTAL ── 4 pieces
+    // Mount base — dark frame
+    const crystalBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.04), armorDk);
+    crystalBase.position.set(0, 1.16, -0.24);
     this.upperBody.add(crystalBase);
-    // Main crystal — slightly larger
+    // Main crystal
     const crystalMat = new THREE.MeshLambertMaterial({ color: 0x6633cc, emissive: 0x5522aa, emissiveIntensity: 0.8, flatShading: true });
-    const backCrystal = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.06), crystalMat);
-    backCrystal.position.set(0, 1.15, -0.26);
+    const backCrystal = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.08), crystalMat);
+    backCrystal.position.set(0, 1.16, -0.27);
     this.upperBody.add(backCrystal);
-    // Crystal highlight — smaller brighter inset
+    // Crystal highlight — brighter inset core
     const crystalHiMat = new THREE.MeshLambertMaterial({ color: 0x8855ee, emissive: 0x7744dd, emissiveIntensity: 1.0, flatShading: true });
-    const crystalHighlight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.03), crystalHiMat);
-    crystalHighlight.position.set(0, 1.15, -0.28);
+    const crystalHighlight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.04), crystalHiMat);
+    crystalHighlight.position.set(0, 1.16, -0.30);
     this.upperBody.add(crystalHighlight);
-    // Subtle purple glow light
-    const crystalGlow = new THREE.PointLight(0x6633cc, 0.15, 2);
-    crystalGlow.position.set(0, 1.15, -0.30);
+    // Purple glow
+    const crystalGlow = new THREE.PointLight(0x6633cc, 0.2, 2.5);
+    crystalGlow.position.set(0, 1.16, -0.32);
     this.upperBody.add(crystalGlow);
 
-    // ── LEFT ARM (shield arm) — pivots at shoulder ── ~8 pieces
+    // ── LEFT ARM (shield arm) — pivots at shoulder ── 9 pieces
     this.leftArm = new THREE.Group();
     this.leftArm.position.set(-0.38, 1.1, 0);
-    // Shoulder cap — connects to pauldron
-    const shoulderCapL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
+    // Shoulder cap
+    const shoulderCapL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.16), armor);
     shoulderCapL.position.y = 0.04;
     this.leftArm.add(shoulderCapL);
-    // Upper arm
-    const upperArmL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 0.16), armorDk);
+    // Upper arm — thinner than gauntlet for taper
+    const upperArmL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.24, 0.15), armorDk);
     upperArmL.position.y = -0.08;
     this.leftArm.add(upperArmL);
-    // Red bicep band
+    // Bicep band — accent color
     const bicepBandL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.18), accent);
-    bicepBandL.position.y = -0.04;
+    bicepBandL.position.y = -0.02;
     this.leftArm.add(bicepBandL);
-    // Elbow plate
-    const elbowL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
+    // Elbow guard
+    const elbowL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.16), armor);
     elbowL.position.y = -0.22;
     this.leftArm.add(elbowL);
-    // Forearm / gauntlet
-    const gauntletL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), armorLt);
+    // Gauntlet — WIDER than upper arm = flared armor look
+    const gauntletL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.24, 0.20), armorLt);
     gauntletL.position.y = -0.38;
     this.leftArm.add(gauntletL);
-    // Cuff
-    const cuffL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.04, 0.20), metalTrim);
-    cuffL.position.y = -0.24;
+    // Gauntlet cuff — metallic trim ring
+    const cuffL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.22), metalTrim);
+    cuffL.position.y = -0.26;
     this.leftArm.add(cuffL);
-    // Knuckle plate — small box on gauntlet front
-    const knuckleL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), armorDk);
-    knuckleL.position.set(0, -0.48, 0.08);
+    // Gauntlet ridge — raised centerline
+    const ridgeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.04), armorDk);
+    ridgeL.position.set(0, -0.36, 0.10);
+    this.leftArm.add(ridgeL);
+    // Fist — visible hand
+    const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.14), armorDk);
+    fistL.position.y = -0.52;
+    this.leftArm.add(fistL);
+    // Knuckle plate
+    const knuckleL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.04, 0.04), metalTrim);
+    knuckleL.position.set(0, -0.50, 0.08);
     this.leftArm.add(knuckleL);
-    // Forearm edge strip — thin highlight along gauntlet
-    const fStripL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.008), metalTrim);
-    fStripL.position.set(0.09, -0.38, 0.09);
-    this.leftArm.add(fStripL);
     this.upperBody.add(this.leftArm);
 
-    // ── RIGHT ARM (weapon arm) — pivots at shoulder ── ~8 pieces
+    // ── RIGHT ARM (weapon arm) — pivots at shoulder ── 9 pieces
     this.rightArm = new THREE.Group();
     this.rightArm.position.set(0.38, 1.1, 0);
-    // Shoulder cap
-    const shoulderCapR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
+    const shoulderCapR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.16), armor);
     shoulderCapR.position.y = 0.04;
     this.rightArm.add(shoulderCapR);
-    // Upper arm
-    const upperArmR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 0.16), armorDk);
+    const upperArmR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.24, 0.15), armorDk);
     upperArmR.position.y = -0.08;
     this.rightArm.add(upperArmR);
-    // Red bicep band
     const bicepBandR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.18), accent);
-    bicepBandR.position.y = -0.04;
+    bicepBandR.position.y = -0.02;
     this.rightArm.add(bicepBandR);
-    // Elbow plate
-    const elbowR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.14), armor);
+    const elbowR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.16), armor);
     elbowR.position.y = -0.22;
     this.rightArm.add(elbowR);
-    // Forearm / gauntlet
-    const gauntletR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), armorLt);
+    const gauntletR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.24, 0.20), armorLt);
     gauntletR.position.y = -0.38;
     this.rightArm.add(gauntletR);
-    // Cuff
-    const cuffR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.04, 0.20), metalTrim);
-    cuffR.position.y = -0.24;
+    const cuffR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.22), metalTrim);
+    cuffR.position.y = -0.26;
     this.rightArm.add(cuffR);
-    // Knuckle plate
-    const knuckleR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.04), armorDk);
-    knuckleR.position.set(0, -0.48, 0.08);
+    const ridgeR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.04), armorDk);
+    ridgeR.position.set(0, -0.36, 0.10);
+    this.rightArm.add(ridgeR);
+    const fistR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.14), armorDk);
+    fistR.position.y = -0.52;
+    this.rightArm.add(fistR);
+    const knuckleR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.04, 0.04), metalTrim);
+    knuckleR.position.set(0, -0.50, 0.08);
     this.rightArm.add(knuckleR);
-    // Forearm edge strip
-    const fStripR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.008), metalTrim);
-    fStripR.position.set(-0.09, -0.38, 0.09);
-    this.rightArm.add(fStripR);
     this.upperBody.add(this.rightArm);
 
-    // ── LEGS — each in its own group, pivoting at hip ── ~7 pieces each
+    // ── LEGS — each in its own group, pivoting at hip ── 8 pieces each
     // Left leg
     this.leftLeg = new THREE.Group();
     this.leftLeg.position.set(-0.16, 0.65, 0); // hip pivot point
-    const thighL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), armorDk);
-    thighL.position.y = -0.13;
+    // Thigh — slightly wider than shin
+    const thighL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.26, 0.20), armorDk);
+    thighL.position.y = -0.12;
     this.leftLeg.add(thighL);
-    // Thigh plate overlay — protruding front armor plate
-    const thighPlateL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.04), armor);
-    thighPlateL.position.set(0, -0.10, 0.10);
+    // Thigh plate — front armor overlay, protrudes
+    const thighPlateL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.20, 0.05), armor);
+    thighPlateL.position.set(0, -0.10, 0.11);
     this.leftLeg.add(thighPlateL);
-    // Knee guard — enlarged
-    const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.20), accent);
+    // Knee guard — wider than thigh, prominent
+    const kneeL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.10, 0.24), accent);
     kneeL.position.y = -0.27;
     this.leftLeg.add(kneeL);
-    // Knee rivet — tiny center box
-    const kneeRivetL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), metalTrim);
-    kneeRivetL.position.set(0, -0.27, 0.10);
+    // Knee rivet
+    const kneeRivetL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), metalTrim);
+    kneeRivetL.position.set(0, -0.27, 0.13);
     this.leftLeg.add(kneeRivetL);
     // Shin
-    const shinL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), armor);
+    const shinL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18), armor);
     shinL.position.y = -0.41;
     this.leftLeg.add(shinL);
-    // Shin greave — front overlay plate
-    const greaveL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.04), armorLt);
-    greaveL.position.set(0, -0.40, 0.09);
+    // Shin greave — front plate overlay
+    const greaveL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.05), armorLt);
+    greaveL.position.set(0, -0.40, 0.10);
     this.leftLeg.add(greaveL);
-    // Boot
-    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.24), armorLt);
+    // Boot — chunky
+    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.26), armorLt);
     bootL.position.set(0, -0.58, 0.02);
     this.leftLeg.add(bootL);
+    // Boot sole — dark bottom
+    const soleL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.28), armorDk);
+    soleL.position.set(0, -0.64, 0.02);
+    this.leftLeg.add(soleL);
     g.add(this.leftLeg);
 
     // Right leg
     this.rightLeg = new THREE.Group();
     this.rightLeg.position.set(0.16, 0.65, 0); // hip pivot point
-    const thighR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), armorDk);
-    thighR.position.y = -0.13;
+    const thighR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.26, 0.20), armorDk);
+    thighR.position.y = -0.12;
     this.rightLeg.add(thighR);
-    // Thigh plate overlay
-    const thighPlateR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.20, 0.04), armor);
-    thighPlateR.position.set(0, -0.10, 0.10);
+    const thighPlateR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.20, 0.05), armor);
+    thighPlateR.position.set(0, -0.10, 0.11);
     this.rightLeg.add(thighPlateR);
-    // Knee guard
-    const kneeR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.20), accent);
+    const kneeR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.10, 0.24), accent);
     kneeR.position.y = -0.27;
     this.rightLeg.add(kneeR);
-    // Knee rivet
-    const kneeRivetR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), metalTrim);
-    kneeRivetR.position.set(0, -0.27, 0.10);
+    const kneeRivetR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), metalTrim);
+    kneeRivetR.position.set(0, -0.27, 0.13);
     this.rightLeg.add(kneeRivetR);
-    // Shin
-    const shinR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), armor);
+    const shinR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18), armor);
     shinR.position.y = -0.41;
     this.rightLeg.add(shinR);
-    // Shin greave
-    const greaveR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.04), armorLt);
-    greaveR.position.set(0, -0.40, 0.09);
+    const greaveR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.05), armorLt);
+    greaveR.position.set(0, -0.40, 0.10);
     this.rightLeg.add(greaveR);
-    // Boot
-    const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.24), armorLt);
+    const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.26), armorLt);
     bootR.position.set(0, -0.58, 0.02);
     this.rightLeg.add(bootR);
+    const soleR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.28), armorDk);
+    soleR.position.set(0, -0.64, 0.02);
+    this.rightLeg.add(soleR);
     g.add(this.rightLeg);
 
     // ── ARMOR-SPECIFIC DECORATIONS ──
