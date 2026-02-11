@@ -125,9 +125,9 @@ export class Player {
     const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.06), armorLt);
     facePlate.position.set(0, 1.60, 0.21);
     this.upperBody.add(facePlate);
-    // Brow ridge — wider than helmet, casts shadow over visor
-    const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.14), armorLt);
-    browRidge.position.set(0, 1.73, 0.14);
+    // Brow ridge — subtle overhang above visor
+    const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.08), armorLt);
+    browRidge.position.set(0, 1.73, 0.18);
     this.upperBody.add(browRidge);
     // Cheek guards — angular jaw profile, breaks up the box
     const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.12), armorDk);
@@ -234,6 +234,10 @@ export class Player {
     tassetR.position.set(0.17, 0.71, 0.12);
     tassetR.rotation.z = -0.12;
     this.upperBody.add(tassetR);
+    // Hip / pelvis — bridges gap between belt and thigh tops
+    const hipPlate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.36), armorDk);
+    hipPlate.position.y = 0.70;
+    this.upperBody.add(hipPlate);
 
     // ── PAULDRONS ── 14 pieces (7 per side)
     for (const side of [-1, 1]) {
