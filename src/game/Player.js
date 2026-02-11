@@ -1653,7 +1653,7 @@ export class Player {
     const armSwing = 0.4;
     const bodyBob = 0.045;
     const REST_ARM = -0.7;
-    const BLOCK_ARM = -1.4;
+    const BLOCK_ARM = -1.55;
 
     // smooth blend between idle (0) and moving (1)
     const targetBlend = this._isMoving ? 1 : 0;
@@ -1663,8 +1663,8 @@ export class Player {
     // left arm target — raised when blocking, forward at rest
     const leftTarget = this.isBlocking ? BLOCK_ARM : REST_ARM;
 
-    // torso lean — lean forward while moving, lean back slightly when blocking
-    const leanTarget = this.isBlocking ? -0.08 : (this._isMoving ? 0.12 : 0);
+    // torso lean — lean forward while moving, brace back when blocking
+    const leanTarget = this.isBlocking ? -0.18 : (this._isMoving ? 0.12 : 0);
     this._leanAngle += (leanTarget - this._leanAngle) * 5 * dt;
     this.upperBody.rotation.x = this._leanAngle;
 
@@ -1697,10 +1697,16 @@ export class Player {
     // ── ARMS ──
     // right arm (weapon)
     if (!this.isAttacking) {
-      const rArmTarget = REST_ARM + t * armSwing * 0.3 * mb;
-      this.rightArm.rotation.x += (rArmTarget - this.rightArm.rotation.x) * 8 * dt;
-      // slight outward swing while walking
-      this.rightArm.rotation.z = -t * 0.06 * mb;
+      if (this.isBlocking) {
+        // pull weapon arm back behind shield, ready to counter
+        this.rightArm.rotation.x += (-0.3 - this.rightArm.rotation.x) * 8 * dt;
+        this.rightArm.rotation.z += (-0.15 - this.rightArm.rotation.z) * 8 * dt;
+      } else {
+        const rArmTarget = REST_ARM + t * armSwing * 0.3 * mb;
+        this.rightArm.rotation.x += (rArmTarget - this.rightArm.rotation.x) * 8 * dt;
+        // slight outward swing while walking
+        this.rightArm.rotation.z = -t * 0.06 * mb;
+      }
     }
     // left arm (shield)
     if (!this.isBlocking) {
@@ -1708,8 +1714,9 @@ export class Player {
       this.leftArm.rotation.x += (lArmTarget - this.leftArm.rotation.x) * 8 * dt;
       this.leftArm.rotation.z = t * 0.06 * mb;
     } else {
+      // shield arm — raise and angle inward across body
       this.leftArm.rotation.x += (leftTarget - this.leftArm.rotation.x) * 10 * dt;
-      this.leftArm.rotation.z = 0;
+      this.leftArm.rotation.z += (0.35 - this.leftArm.rotation.z) * 8 * dt;
     }
 
     // ── BODY BOB — vertical bounce on each footstep ──
@@ -1724,10 +1731,12 @@ export class Player {
     const rollTarget = t * 0.03 * mb + weightShift * 0.01 * (1 - mb);
     this.upperBody.rotation.z = rollTarget;
 
-    // ── BLOCKING STANCE — crouch slightly ──
+    // ── BLOCKING STANCE — brace: crouch + widen stance ──
     if (this.isBlocking) {
-      this.leftLeg.rotation.x += (0.15 - this.leftLeg.rotation.x) * 6 * dt;
-      this.rightLeg.rotation.x += (0.15 - this.rightLeg.rotation.x) * 6 * dt;
+      this.leftLeg.rotation.x += (0.3 - this.leftLeg.rotation.x) * 6 * dt;
+      this.rightLeg.rotation.x += (0.3 - this.rightLeg.rotation.x) * 6 * dt;
+      this.leftLeg.rotation.z = 0.1;
+      this.rightLeg.rotation.z = -0.1;
     }
 
     // ── DASH — tilt forward dramatically ──
