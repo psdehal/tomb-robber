@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Tomb Robber</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;color:#fff;user-select:none;}
+canvas{display:block;}
+#game-container{position:fixed;top:0;left:0;width:100%;height:100%;}
+
+/* ── Menu ── */
+#menu-screen{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,#1a0f00 0%,#3d2200 40%,#6b4400 100%);z-index:100;}
+#menu-screen h1{font-size:3.2rem;letter-spacing:0.15em;color:#f0c050;text-shadow:0 0 30px #f0a02088,0 4px 8px #00000088;margin-bottom:0.3em;}
+#menu-screen .subtitle{font-size:1rem;color:#c8a050;margin-bottom:2em;letter-spacing:0.3em;text-transform:uppercase;}
+.menu-btn{display:block;width:220px;padding:14px 0;margin:8px;font-size:1.1rem;font-weight:700;letter-spacing:0.1em;border:2px solid #f0c050;background:transparent;color:#f0c050;cursor:pointer;transition:all .2s;}
+.menu-btn:hover{background:#f0c050;color:#1a0f00;}
+.menu-btn:disabled{opacity:0.4;cursor:default;}
+#diff-selector{display:none;margin-top:1em;text-align:center;}
+#diff-selector .diff-label{font-size:0.85rem;color:#c8a050;margin-bottom:8px;letter-spacing:0.15em;text-transform:uppercase;}
+.diff-btn{display:inline-block;width:100px;padding:10px 0;margin:0 6px;font-size:0.9rem;font-weight:700;letter-spacing:0.08em;border:2px solid #888;background:transparent;color:#888;cursor:pointer;border-radius:6px;transition:all .2s;}
+.diff-btn:hover{opacity:0.9;transform:scale(1.05);}
+.diff-btn.easy{border-color:#44cc44;color:#44cc44;}
+.diff-btn.normal{border-color:#f0c050;color:#f0c050;}
+.diff-btn.hard{border-color:#ff4444;color:#ff4444;}
+.diff-btn.selected.easy{background:#44cc44;color:#1a0f00;}
+.diff-btn.selected.normal{background:#f0c050;color:#1a0f00;}
+.diff-btn.selected.hard{background:#ff4444;color:#1a0f00;}
+#party-panel{display:none;margin-top:1em;text-align:center;}
+#party-panel input{padding:8px 12px;font-size:1.1rem;width:160px;text-align:center;background:#1a0f00;border:1px solid #f0c050;color:#f0c050;letter-spacing:0.2em;}
+#party-panel .menu-btn{width:160px;margin:8px auto;}
+
+/* ── HUD ── */
+#hud{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10;display:none;}
+#health-bar-container{position:absolute;top:16px;left:16px;width:200px;height:22px;background:#33221188;border:2px solid #f0c050;border-radius:4px;overflow:hidden;}
+#health-bar{width:100%;height:100%;background:linear-gradient(90deg,#cc2222,#ff4444);transition:width .25s;}
+#health-text{position:absolute;top:16px;left:16px;width:200px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;text-shadow:0 1px 3px #000;}
+#dash-container{position:absolute;top:46px;left:16px;display:flex;gap:6px;}
+.dash-pip{width:18px;height:18px;border:2px solid #50a0f0;border-radius:50%;background:#50a0f0;transition:background .3s;}
+.dash-pip.empty{background:transparent;}
+#weapon-display{position:absolute;bottom:16px;left:16px;padding:8px 16px;background:#1a0f0088;border:1px solid #f0c050;border-radius:4px;font-size:0.85rem;color:#f0c050;}
+#money-display{position:absolute;top:16px;right:160px;padding:6px 14px;background:#1a0f0088;border:1px solid #f0c050;border-radius:4px;font-size:0.85rem;color:#f0c050;}
+#interact-prompt{position:absolute;bottom:50%;left:50%;transform:translate(-50%,60px);padding:10px 24px;background:#1a0f00cc;border:1px solid #f0c050;border-radius:6px;font-size:1rem;color:#f0c050;display:none;pointer-events:none;animation:promptPulse 1.5s infinite;}
+@keyframes promptPulse{0%,100%{opacity:1;}50%{opacity:.6;}}
+#boss-bar-container{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);width:400px;max-width:80%;height:18px;background:#33221188;border:2px solid #cc3333;border-radius:4px;overflow:hidden;display:none;}
+#boss-bar{width:100%;height:100%;background:linear-gradient(90deg,#aa0000,#ff2222);transition:width .25s;}
+#boss-name{position:absolute;bottom:102px;left:50%;transform:translateX(-50%);font-size:.85rem;color:#ff6666;text-shadow:0 1px 4px #000;display:none;}
+
+/* ── Minimap ── */
+#minimap{position:fixed;top:12px;right:12px;width:140px;height:140px;border:2px solid #f0c050;border-radius:4px;background:#1a0f00cc;z-index:11;display:none;}
+
+/* ── Quiz ── */
+#quiz-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:#000000cc;display:none;z-index:200;align-items:center;justify-content:center;}
+#quiz-container{background:#1a0f00;border:2px solid #f0c050;border-radius:12px;padding:32px;max-width:500px;width:90%;text-align:center;}
+#quiz-title{font-size:1.4rem;color:#f0c050;margin-bottom:4px;}
+#quiz-progress{font-size:0.85rem;color:#c8a050;margin-bottom:16px;}
+#quiz-timer{font-size:2rem;color:#ff4444;font-weight:700;margin-bottom:16px;}
+#quiz-question{font-size:1.05rem;margin-bottom:20px;line-height:1.5;}
+#quiz-answers{display:flex;flex-direction:column;gap:10px;}
+.quiz-btn{padding:12px;font-size:0.95rem;background:transparent;border:2px solid #f0c050;color:#f0c050;cursor:pointer;border-radius:6px;transition:all .15s;}
+.quiz-btn:hover{background:#f0c050;color:#1a0f00;}
+.quiz-btn.correct{background:#22aa44;border-color:#22aa44;color:#fff;}
+.quiz-btn.wrong{background:#aa2222;border-color:#aa2222;color:#fff;}
+
+/* ── Result screens ── */
+#death-screen,#victory-screen{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:200;flex-direction:column;align-items:center;justify-content:center;background:#000000dd;}
+#death-screen h2{font-size:2.4rem;color:#ff4444;margin-bottom:.5em;}
+#victory-screen h2{font-size:2.4rem;color:#f0c050;margin-bottom:.5em;}
+.result-text{font-size:1rem;color:#ccc;margin-bottom:1.5em;text-align:center;line-height:1.6;}
+.result-btn{padding:14px 40px;font-size:1.1rem;font-weight:700;border:2px solid #f0c050;background:transparent;color:#f0c050;cursor:pointer;border-radius:6px;transition:all .2s;}
+.result-btn:hover{background:#f0c050;color:#1a0f00;}
+
+/* ── Crosshair ── */
+#crosshair{position:fixed;top:50%;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:#f0c05088;border-radius:50%;z-index:9;display:none;pointer-events:none;}
+
+/* ── Shop ── */
+#shop-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:#000000cc;display:none;z-index:200;align-items:center;justify-content:center;}
+#shop-container{background:#1a0f00;border:2px solid #f0c050;border-radius:12px;padding:28px 36px;max-width:420px;width:90%;text-align:center;}
+#shop-name{font-size:1.4rem;color:#f0c050;margin-bottom:4px;letter-spacing:0.1em;}
+#shop-gold{font-size:0.9rem;color:#c8a050;margin-bottom:16px;}
+#shop-items{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto;}
+.shop-item{padding:12px 16px;background:transparent;border:2px solid #f0c050;color:#f0c050;cursor:pointer;border-radius:6px;text-align:left;transition:all .15s;}
+.shop-item:hover:not(:disabled){background:#f0c050;color:#1a0f00;}
+.shop-item:disabled{opacity:0.35;cursor:default;}
+.shop-item-name{font-size:0.95rem;font-weight:700;}
+.shop-item-desc{font-size:0.75rem;opacity:0.7;margin-top:2px;}
+.shop-item-cost{font-size:0.8rem;margin-top:4px;font-weight:700;}
+#shop-close{margin-top:14px;padding:8px 24px;font-size:0.85rem;background:transparent;border:2px solid #888;color:#888;cursor:pointer;border-radius:6px;transition:all .15s;}
+#shop-close:hover{background:#888;color:#1a0f00;}
+
+/* ── Test Mode ── */
+#test-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#1a0f00ee;border:2px solid #44ff44;border-radius:12px;padding:24px 32px;z-index:300;display:none;min-width:280px;text-align:center;}
+#test-panel h2{font-size:1.4rem;color:#44ff44;margin-bottom:4px;letter-spacing:0.1em;}
+#test-panel .test-subtitle{font-size:0.75rem;color:#88aa88;margin-bottom:16px;}
+#test-panel .test-status{font-size:0.8rem;color:#44ff44;margin-bottom:12px;padding:6px;background:#22440033;border:1px solid #44ff4444;border-radius:4px;}
+.weapon-list{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;}
+.weapon-btn{padding:10px 16px;font-size:0.85rem;background:transparent;border:2px solid #44ff44;color:#44ff44;cursor:pointer;border-radius:6px;transition:all .15s;text-align:left;display:flex;justify-content:space-between;}
+.weapon-btn:hover{background:#44ff44;color:#1a0f00;}
+.weapon-btn.equipped{background:#44ff4433;border-color:#88ffaa;}
+.weapon-btn .weapon-stats{font-size:0.7rem;opacity:0.7;}
+#test-close{margin-top:14px;padding:8px 24px;font-size:0.85rem;background:transparent;border:2px solid #888;color:#888;cursor:pointer;border-radius:6px;transition:all .15s;}
+#test-close:hover{background:#888;color:#1a0f00;}
+#test-indicator{position:fixed;top:16px;left:50%;transform:translateX(-50%);padding:4px 16px;background:#44ff4422;border:1px solid #44ff44;border-radius:4px;font-size:0.75rem;color:#44ff44;z-index:15;display:none;pointer-events:none;letter-spacing:0.15em;}
+
+/* ── Sobek Dialogue ── */
+#sobek-dialogue{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:250;align-items:center;justify-content:center;background:#000000aa;pointer-events:none;}
+#sobek-dialogue .sobek-text{font-size:1.6rem;color:#44ff88;text-shadow:0 0 20px #22ff6688,0 0 40px #00aa4444;text-align:center;max-width:600px;line-height:1.6;letter-spacing:0.05em;animation:sobekFade 0.8s ease-out;}
+@keyframes sobekFade{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── Sobek Ability Popup ── */
+#sobek-popup{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:260;align-items:center;justify-content:center;background:#000000cc;}
+#sobek-popup-inner{background:linear-gradient(180deg,#0a2a10,#1a0f00);border:2px solid #44ff88;border-radius:12px;padding:28px 36px;max-width:520px;width:90%;text-align:center;}
+#sobek-popup h2{font-size:1.4rem;color:#44ff88;margin-bottom:12px;letter-spacing:0.1em;}
+#sobek-popup .sobek-ability{text-align:left;padding:10px 14px;margin:8px 0;background:#44ff8811;border:1px solid #44ff8844;border-radius:6px;font-size:0.9rem;color:#ccffcc;line-height:1.5;}
+#sobek-popup .sobek-ability .key{display:inline-block;background:#44ff88;color:#0a2a10;padding:2px 8px;border-radius:3px;font-weight:700;font-size:0.85rem;margin-right:4px;}
+#sobek-popup-close{margin-top:14px;padding:10px 32px;font-size:1rem;font-weight:700;background:#44ff88;color:#0a2a10;border:none;border-radius:6px;cursor:pointer;transition:all .15s;}
+#sobek-popup-close:hover{background:#66ffaa;transform:scale(1.05);}
+
+/* ── Sobek Ability HUD ── */
+#sobek-abilities{position:absolute;bottom:16px;right:16px;display:none;gap:8px;pointer-events:none;}
+.sobek-ability-pip{padding:6px 12px;background:#0a2a1088;border:1px solid #44ff88;border-radius:4px;font-size:0.75rem;color:#44ff88;}
+.sobek-ability-pip.on-cooldown{opacity:0.4;border-color:#44ff8844;}
+
+/* ── Anubis Dialogue ── */
+#anubis-dialogue{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:250;align-items:center;justify-content:center;background:#000000aa;pointer-events:none;}
+#anubis-dialogue .anubis-text{font-size:1.6rem;color:#ddaa33;text-shadow:0 0 20px #ffcc0088,0 0 40px #aa880044;text-align:center;max-width:600px;line-height:1.6;letter-spacing:0.05em;animation:anubisFade 0.8s ease-out;}
+@keyframes anubisFade{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── Anubis Ability Popup ── */
+#anubis-popup{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:260;align-items:center;justify-content:center;background:#000000cc;}
+#anubis-popup-inner{background:linear-gradient(180deg,#1a0a00,#1a0f00);border:2px solid #ddaa33;border-radius:12px;padding:28px 36px;max-width:520px;width:90%;text-align:center;}
+#anubis-popup h2{font-size:1.4rem;color:#ddaa33;margin-bottom:12px;letter-spacing:0.1em;}
+#anubis-popup .anubis-ability{text-align:left;padding:10px 14px;margin:8px 0;background:#ddaa3311;border:1px solid #ddaa3344;border-radius:6px;font-size:0.9rem;color:#ffddaa;line-height:1.5;}
+#anubis-popup .anubis-ability .key{display:inline-block;background:#ddaa33;color:#1a0a00;padding:2px 8px;border-radius:3px;font-weight:700;font-size:0.85rem;margin-right:4px;}
+#anubis-popup-close{margin-top:14px;padding:10px 32px;font-size:1rem;font-weight:700;background:#ddaa33;color:#1a0a00;border:none;border-radius:6px;cursor:pointer;transition:all .15s;}
+#anubis-popup-close:hover{background:#ffcc44;transform:scale(1.05);}
+
+/* ── Anubis Ability HUD ── */
+#anubis-abilities{position:absolute;bottom:42px;right:16px;display:none;gap:8px;pointer-events:none;}
+.anubis-ability-pip{padding:6px 12px;background:#1a0a0088;border:1px solid #ddaa33;border-radius:4px;font-size:0.75rem;color:#ddaa33;}
+.anubis-ability-pip.on-cooldown{opacity:0.4;border-color:#ddaa3344;}
+
+/* ── Selket Dialogue ── */
+#selket-dialogue{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:250;align-items:center;justify-content:center;background:#000000aa;pointer-events:none;}
+#selket-dialogue .selket-text{font-size:1.6rem;color:#ff8833;text-shadow:0 0 20px #ff660088,0 0 40px #aa440044;text-align:center;max-width:600px;line-height:1.6;letter-spacing:0.05em;animation:selketFade 0.8s ease-out;}
+@keyframes selketFade{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── Selket Ability Popup ── */
+#selket-popup{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:260;align-items:center;justify-content:center;background:#000000cc;}
+#selket-popup-inner{background:linear-gradient(180deg,#1a0800,#1a0f00);border:2px solid #ff8833;border-radius:12px;padding:28px 36px;max-width:520px;width:90%;text-align:center;}
+#selket-popup h2{font-size:1.4rem;color:#ff8833;margin-bottom:12px;letter-spacing:0.1em;}
+#selket-popup .selket-ability{text-align:left;padding:10px 14px;margin:8px 0;background:#ff883311;border:1px solid #ff883344;border-radius:6px;font-size:0.9rem;color:#ffcc99;line-height:1.5;}
+#selket-popup .selket-ability .key{display:inline-block;background:#ff8833;color:#1a0800;padding:2px 8px;border-radius:3px;font-weight:700;font-size:0.85rem;margin-right:4px;}
+#selket-popup-close{margin-top:14px;padding:10px 32px;font-size:1rem;font-weight:700;background:#ff8833;color:#1a0800;border:none;border-radius:6px;cursor:pointer;transition:all .15s;}
+#selket-popup-close:hover{background:#ffaa55;transform:scale(1.05);}
+
+/* ── Selket Ability HUD ── */
+#selket-abilities{position:absolute;bottom:68px;right:16px;display:none;gap:8px;pointer-events:none;}
+.selket-ability-pip{padding:6px 12px;background:#1a080088;border:1px solid #ff8833;border-radius:4px;font-size:0.75rem;color:#ff8833;}
+.selket-ability-pip.on-cooldown{opacity:0.4;border-color:#ff883344;}
+
+/* ── Seth Dialogue ── */
+#seth-dialogue{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:250;align-items:center;justify-content:center;background:#000000aa;pointer-events:none;}
+#seth-dialogue .seth-text{font-size:1.6rem;color:#cc3322;text-shadow:0 0 20px #cc220088,0 0 40px #88110044;text-align:center;max-width:600px;line-height:1.6;letter-spacing:0.05em;animation:sethFade 0.8s ease-out;}
+@keyframes sethFade{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── Seth Ability Popup ── */
+#seth-popup{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:260;align-items:center;justify-content:center;background:#000000cc;}
+#seth-popup-inner{background:linear-gradient(180deg,#1a0808,#1a0f00);border:2px solid #cc3322;border-radius:12px;padding:28px 36px;max-width:520px;width:90%;text-align:center;}
+#seth-popup h2{font-size:1.4rem;color:#cc3322;margin-bottom:12px;letter-spacing:0.1em;}
+#seth-popup .seth-ability{text-align:left;padding:10px 14px;margin:8px 0;background:#cc332211;border:1px solid #cc332244;border-radius:6px;font-size:0.9rem;color:#ffaa99;line-height:1.5;}
+#seth-popup .seth-ability .key{display:inline-block;background:#cc3322;color:#1a0808;padding:2px 8px;border-radius:3px;font-weight:700;font-size:0.85rem;margin-right:4px;}
+#seth-popup-close{margin-top:14px;padding:10px 32px;font-size:1rem;font-weight:700;background:#cc3322;color:#1a0808;border:none;border-radius:6px;cursor:pointer;transition:all .15s;}
+#seth-popup-close:hover{background:#ee5544;transform:scale(1.05);}
+
+/* ── Seth Ability HUD ── */
+#seth-abilities{position:absolute;bottom:94px;right:16px;display:none;gap:8px;pointer-events:none;}
+.seth-ability-pip{padding:6px 12px;background:#1a080888;border:1px solid #cc3322;border-radius:4px;font-size:0.75rem;color:#cc3322;}
+.seth-ability-pip.on-cooldown{opacity:0.4;border-color:#cc332244;}
+
+/* ── Horus Dialogue ── */
+#horus-dialogue{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:250;align-items:center;justify-content:center;background:#000000aa;pointer-events:none;}
+#horus-dialogue .horus-text{font-size:1.6rem;color:#ddaa33;text-shadow:0 0 20px #ddaa3388,0 0 40px #4488ff44;text-align:center;max-width:600px;line-height:1.6;letter-spacing:0.05em;animation:horusFade 0.8s ease-out;}
+@keyframes horusFade{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── Horus Ability Popup ── */
+#horus-popup{position:fixed;top:0;left:0;width:100%;height:100%;display:none;z-index:260;align-items:center;justify-content:center;background:#000000cc;}
+#horus-popup-inner{background:linear-gradient(180deg,#0a0a1a,#1a0f00);border:2px solid #ddaa33;border-radius:12px;padding:28px 36px;max-width:520px;width:90%;text-align:center;}
+#horus-popup h2{font-size:1.4rem;color:#ddaa33;margin-bottom:12px;letter-spacing:0.1em;}
+#horus-popup .horus-ability{text-align:left;padding:10px 14px;margin:8px 0;background:#ddaa3311;border:1px solid #ddaa3344;border-radius:6px;font-size:0.9rem;color:#ffddaa;line-height:1.5;}
+#horus-popup .horus-ability .key{display:inline-block;background:#ddaa33;color:#0a0a1a;padding:2px 8px;border-radius:3px;font-weight:700;font-size:0.85rem;margin-right:4px;}
+#horus-popup-close{margin-top:14px;padding:10px 32px;font-size:1rem;font-weight:700;background:#ddaa33;color:#0a0a1a;border:none;border-radius:6px;cursor:pointer;transition:all .15s;}
+#horus-popup-close:hover{background:#ffcc44;transform:scale(1.05);}
+
+/* ── Horus Ability HUD ── */
+#horus-abilities{position:absolute;bottom:120px;right:16px;display:none;gap:8px;pointer-events:none;}
+.horus-ability-pip{padding:6px 12px;background:#0a0a1a88;border:1px solid #ddaa33;border-radius:4px;font-size:0.75rem;color:#ddaa33;}
+.horus-ability-pip.on-cooldown{opacity:0.4;border-color:#ddaa3344;}
+
+/* ── Cookie Banner ── */
+#cookie-banner{position:fixed;bottom:0;left:0;width:100%;background:#222;border-top:2px solid #8b6914;padding:18px 24px;display:none;z-index:250;align-items:center;justify-content:space-between;gap:16px;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;box-shadow:0 -4px 20px #00000088;}
+#cookie-banner .cookie-text{flex:1;font-size:0.95rem;color:#ddd;line-height:1.4;}
+#cookie-banner .cookie-text span{color:#f0c050;font-weight:700;}
+#cookie-banner .cookie-icon{font-size:2rem;flex-shrink:0;}
+#cookie-accept{padding:12px 28px;font-size:1rem;font-weight:700;background:#f0c050;color:#1a0f00;border:none;border-radius:6px;cursor:pointer;transition:all .15s;flex-shrink:0;letter-spacing:0.05em;}
+#cookie-accept:hover{background:#ffd866;transform:scale(1.05);}
+#cookie-decline{padding:10px 20px;font-size:0.85rem;background:transparent;border:1px solid #666;color:#888;border-radius:6px;cursor:pointer;transition:all .15s;flex-shrink:0;}
+#cookie-decline:hover{border-color:#aaa;color:#ccc;}
+</style>
+  <script type="module" crossorigin src="/tomb-robber/assets/index--2M1LSGo.js"></script>
+</head>
+<body>
+
+<div id="game-container"></div>
+<div id="crosshair"></div>
+
+<!-- Menu -->
+<div id="menu-screen">
+  <h1>TOMB ROBBER</h1>
+  <div class="subtitle">Explore &bull; Fight &bull; Survive</div>
+  <button class="menu-btn" id="btn-solo">Solo</button>
+  <div id="diff-selector">
+    <div class="diff-label">Select Difficulty</div>
+    <button class="diff-btn easy" data-diff="easy">Easy</button>
+    <button class="diff-btn normal selected" data-diff="normal">Normal</button>
+    <button class="diff-btn hard" data-diff="hard">Hard</button>
+  </div>
+  <button class="menu-btn" id="btn-party">Party</button>
+  <div id="party-panel">
+    <p style="margin-bottom:8px;color:#c8a050;">Enter or create a 5-digit code:</p>
+    <input id="party-code" maxlength="5" placeholder="00000"/>
+    <button class="menu-btn" id="btn-join">Join / Create</button>
+    <p style="margin-top:8px;font-size:.8rem;color:#887744;">Party mode coming soon</p>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="health-bar-container"><div id="health-bar"></div></div>
+  <div id="health-text">20 / 20</div>
+  <div id="dash-container">
+    <div class="dash-pip" id="dash0"></div>
+    <div class="dash-pip" id="dash1"></div>
+    <div class="dash-pip" id="dash2"></div>
+  </div>
+  <div id="weapon-display">Steel Sword</div>
+  <div id="money-display">Gold: 0</div>
+  <div id="item-display" style="position:absolute;bottom:16px;left:240px;padding:8px 16px;background:#1a0f0088;border:1px solid #44ff44;border-radius:4px;font-size:0.85rem;color:#44ff44;display:none;">TAB: None</div>
+  <div id="interact-prompt">Press E to pick up</div>
+  <div id="boss-name">ANCIENT MUMMY</div>
+  <div id="boss-bar-container"><div id="boss-bar"></div></div>
+  <div id="sobek-abilities">
+    <div class="sobek-ability-pip" id="sobek-mount-pip">Z Mount</div>
+    <div class="sobek-ability-pip" id="sobek-summon-pip">X Summon</div>
+  </div>
+  <div id="anubis-abilities">
+    <div class="anubis-ability-pip" id="anubis-earthquake-pip">C Earthquake</div>
+    <div class="anubis-ability-pip" id="anubis-scream-pip">V Scream</div>
+  </div>
+  <div id="selket-abilities">
+    <div class="selket-ability-pip" id="selket-tailbeam-pip">T Tail Beam</div>
+    <div class="selket-ability-pip" id="selket-pincer-pip">B Pincer Slam</div>
+  </div>
+  <div id="seth-abilities">
+    <div class="seth-ability-pip" id="seth-meteor-pip">1 Meteor</div>
+    <div class="seth-ability-pip" id="seth-crown-pip">2 Crown</div>
+    <div class="seth-ability-pip" id="seth-cata-pip">3 Cataclysm</div>
+  </div>
+  <div id="horus-abilities">
+    <div class="horus-ability-pip" id="horus-eclipse-pip">1 Eclipse</div>
+    <div class="horus-ability-pip" id="horus-judgment-pip">2 Judgment</div>
+    <div class="horus-ability-pip" id="horus-constellation-pip">3 Constellation</div>
+  </div>
+</div>
+
+<!-- Minimap -->
+<canvas id="minimap" width="140" height="140"></canvas>
+
+<!-- Quiz -->
+<div id="quiz-overlay">
+  <div id="quiz-container">
+    <div id="quiz-title">TRIAL OF KNOWLEDGE</div>
+    <div id="quiz-progress">Question 1 / 3</div>
+    <div id="quiz-timer">20</div>
+    <div id="quiz-question">Loading...</div>
+    <div id="quiz-answers"></div>
+  </div>
+</div>
+
+<!-- Death -->
+<div id="death-screen">
+  <h2>YOU HAVE FALLEN</h2>
+  <p class="result-text" id="death-text">You lost your gold and equipment.</p>
+  <button class="result-btn" id="btn-retry">Try Again</button>
+</div>
+
+<!-- Victory -->
+<div id="victory-screen">
+  <h2>PYRAMID CONQUERED!</h2>
+  <p class="result-text" id="victory-text">You defeated the Ancient Mummy!</p>
+  <button class="result-btn" id="btn-play-again">Play Again</button>
+</div>
+
+<!-- Shop -->
+<div id="shop-overlay">
+  <div id="shop-container">
+    <div id="shop-name">Shop</div>
+    <div id="shop-gold">Your Gold: 0</div>
+    <div id="shop-items"></div>
+    <button id="shop-close">Close (E)</button>
+  </div>
+</div>
+
+<!-- Test Mode -->
+<div id="test-panel">
+  <h2>TEST MODE</h2>
+  <div class="test-subtitle">Press L to toggle</div>
+  <div class="test-status">IMMORTAL &bull; FULL MAP</div>
+  <div class="weapon-list" id="weapon-list"></div>
+  <button id="test-close">Close (L)</button>
+</div>
+<div id="test-indicator">TEST MODE</div>
+
+<!-- Cookie Banner -->
+<div id="cookie-banner">
+  <div class="cookie-icon">&#127850;</div>
+  <div class="cookie-text">This dungeon uses <span>cookies</span> to enhance your experience. By accepting, you agree to receive delicious healing cookies (+7 HP).</div>
+  <button id="cookie-decline">Decline</button>
+  <button id="cookie-accept">Accept Cookies</button>
+</div>
+
+<!-- Sobek Dialogue Overlay -->
+<div id="sobek-dialogue">
+  <div class="sobek-text" id="sobek-text"></div>
+</div>
+
+<!-- Sobek Ability Popup -->
+<div id="sobek-popup">
+  <div id="sobek-popup-inner">
+    <h2>THE SECRET NAME OF SOBEK</h2>
+    <div class="sobek-ability"><span class="key">Z</span> <strong>Crocodile Mount</strong> — Hold Z to ride a crocodile at 2x speed. 8 second cooldown after releasing.</div>
+    <div class="sobek-ability"><span class="key">X</span> <strong>Summon Crocodiles</strong> — Press X to summon 2 crocodiles that attack enemies for 40 seconds. 20 second cooldown.</div>
+    <button id="sobek-popup-close">Continue</button>
+  </div>
+</div>
+
+<!-- Anubis Dialogue Overlay -->
+<div id="anubis-dialogue">
+  <div class="anubis-text" id="anubis-text"></div>
+</div>
+
+<!-- Anubis Ability Popup -->
+<div id="anubis-popup">
+  <div id="anubis-popup-inner">
+    <h2>THE SECRET NAME OF ANUBIS</h2>
+    <div class="anubis-ability"><span class="key">C</span> <strong>Earthquake</strong> — Press C to open a canyon beneath enemies. Hands pull them to their doom. 20 second cooldown.</div>
+    <div class="anubis-ability"><span class="key">V</span> <strong>Banshee Scream</strong> — Press V to unleash a devastating scream dealing 30 damage to all nearby enemies. 25 second cooldown.</div>
+    <button id="anubis-popup-close">Continue</button>
+  </div>
+</div>
+
+<!-- Selket Dialogue Overlay -->
+<div id="selket-dialogue">
+  <div class="selket-text" id="selket-text"></div>
+</div>
+
+<!-- Selket Ability Popup -->
+<div id="selket-popup">
+  <div id="selket-popup-inner">
+    <h2>THE SECRET NAME OF SELKET</h2>
+    <div class="selket-ability"><span class="key">T</span> <strong>Scorpion Tail Beams</strong> — Press T to fire 3 orange beams in a forward arc. Beams last 4 seconds, damaging enemies they touch. 15 second cooldown.</div>
+    <div class="selket-ability"><span class="key">B</span> <strong>Pincer Ground Slam</strong> — Press B to slam the ground with scorpion pincers, dealing 40 damage and knocking back all nearby enemies. 20 second cooldown.</div>
+    <button id="selket-popup-close">Continue</button>
+  </div>
+</div>
+
+<!-- Seth Dialogue Overlay -->
+<div id="seth-dialogue">
+  <div class="seth-text" id="seth-text"></div>
+</div>
+
+<!-- Seth Ability Popup -->
+<div id="seth-popup">
+  <div id="seth-popup-inner">
+    <h2>THE SECRET NAME OF SETH</h2>
+    <div class="seth-ability"><span class="key">1</span> <strong>Fall of the Sky</strong> — Rain 8-12 meteors on enemies. Hold for 12s to bring the sun crashing down for massive damage. 60s cooldown.</div>
+    <div class="seth-ability"><span class="key">2</span> <strong>Crown of the False God</strong> — 10s mode: dashes create sand explosions, swings fire sand blades, traps auto-break. Dash disabled 5s after. 45s cooldown.</div>
+    <div class="seth-ability"><span class="key">3</span> <strong>Red Sand Cataclysm</strong> — 6s sand tornado lifts and damages enemies in range. 50s cooldown.</div>
+    <button id="seth-popup-close">Continue</button>
+  </div>
+</div>
+
+<!-- Horus Dialogue Overlay -->
+<div id="horus-dialogue">
+  <div class="horus-text" id="horus-text"></div>
+</div>
+
+<!-- Horus Ability Popup -->
+<div id="horus-popup">
+  <div id="horus-popup-inner">
+    <h2>THE SECRET NAME OF HORUS</h2>
+    <div class="horus-ability"><span class="key">1</span> <strong>Eclipse of Ra</strong> — Solar beam crashes down burning all enemies in range. Mummy bosses take 1.5x. 50s cooldown.</div>
+    <div class="horus-ability"><span class="key">2</span> <strong>Judgment of the Falcon</strong> — Lift enemies in golden light, slam them down for massive AoE. Breaks traps. 40s cooldown.</div>
+    <div class="horus-ability"><span class="key">3</span> <strong>Constellation of the Falcon King</strong> — Slow time, mark 4 enemies, auto-dash through each with escalating StarMark pulses. 55s cooldown.</div>
+    <button id="horus-popup-close">Continue</button>
+  </div>
+</div>
+
+</body>
+</html>
