@@ -22,6 +22,7 @@ export class Player {
     this.armorKey = CONFIG.STARTER_ARMOR;
     this.armor = { ...CONFIG.ARMORS[this.armorKey] };
     this.mapFragments = 0;
+    this.inventory = []; // consumable items: { id, name, effect, value }
 
     // dash
     this.dashCharges = CONFIG.DASH_CHARGES;
@@ -38,6 +39,7 @@ export class Player {
     // jump
     this.jumpVelocity = 0;
     this.isGrounded = true;
+    this._landTimer = 0;         // landing recovery animation timer
 
     // block
     this.isBlocking = false;
@@ -79,6 +81,27 @@ export class Player {
     this.hasAnubisName = false;
     this.earthquakeCooldown = 0;
     this.screamCooldown = 0;
+
+    // Selket abilities (unlocked after defeating Selket)
+    this.hasSelketName = false;
+    this.tailBeamCooldown = 0;
+    this.pincerSlamCooldown = 0;
+
+    // Seth abilities (unlocked after defeating Seth, dungeon 20)
+    this.hasSethName = false;
+    this.meteorCooldown = 0;
+    this.meteorHoldTime = 0;
+    this.sandCataCooldown = 0;
+    this.crownCooldown = 0;
+    this.crownActive = false;
+    this.crownTimer = 0;
+    this.dashPenaltyTimer = 0;
+
+    // Horus abilities (unlocked after defeating Horus, dungeon 20)
+    this.hasHorusName = false;
+    this.eclipseCooldown = 0;
+    this.judgmentCooldown = 0;
+    this.constellationCooldown = 0;
 
     // build mesh
     this.mesh = this._buildMesh();
@@ -125,10 +148,6 @@ export class Player {
     const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.06), armorLt);
     facePlate.position.set(0, 1.60, 0.21);
     this.upperBody.add(facePlate);
-    // Brow ridge — subtle overhang above visor
-    const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.08), armorLt);
-    browRidge.position.set(0, 1.73, 0.18);
-    this.upperBody.add(browRidge);
     // Cheek guards — angular jaw profile, breaks up the box
     const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.12), armorDk);
     cheekL.position.set(-0.19, 1.55, 0.06);
@@ -1432,7 +1451,10 @@ export class Player {
     if (this.iFrames > 0) return;
     let dmg = amount;
     if (this.isBlocking) dmg *= CONFIG.BLOCK_DAMAGE_MULT;
-    dmg = Math.max(1, dmg - this.armor.defense);
+    dmg = dmg - this.armor.defense;
+    if (!this.isBlocking) dmg = Math.max(1, dmg);
+    else dmg = Math.max(0, dmg);
+    if (dmg <= 0) return; // full block — no damage, no flash
     this.health = Math.max(0, this.health - dmg);
     this.iFrames = 0.3;
     // flash all materials red then restore
@@ -1472,6 +1494,7 @@ export class Player {
     this.dodgeCooldown = 0;
     this.jumpVelocity = 0;
     this.isGrounded = true;
+    this._landTimer = 0;
     this.bonusDamage = 0;
     this._poisonTimer = 0;
     this.speedMult = 1.0;
@@ -1483,6 +1506,8 @@ export class Player {
     this.summonTimer = 0;
     this.earthquakeCooldown = 0;
     this.screamCooldown = 0;
+    this.tailBeamCooldown = 0;
+    this.pincerSlamCooldown = 0;
     this._removeMountMesh();
     this.mesh.position.copy(pos);
   }
@@ -1494,6 +1519,9 @@ export class Player {
     this.mapFragments = 0;
     this.hasSobekName = false;
     this.hasAnubisName = false;
+    this.hasSelketName = false;
+    this.hasSethName = false;
+    this.hasHorusName = false;
     this.summonedCrocs = [];
     this.reset(pos);
   }
@@ -1512,6 +1540,7 @@ export class Player {
       this.mesh.position.addScaledVector(this.dashDir, CONFIG.DASH_SPEED * dt);
       this.dashTimer -= dt;
       this._collideWalls(wallBoxes);
+      this._animate(dt);
       return; // skip normal movement while dashing
     }
 
@@ -1520,6 +1549,7 @@ export class Player {
       this.mesh.position.addScaledVector(this.dodgeDir, CONFIG.DODGE_SPEED * dt);
       this.dodgeTimer -= dt;
       this._collideWalls(wallBoxes);
+      this._animate(dt);
       return; // skip normal movement while dodging
     }
     if (this.dodgeCooldown > 0) this.dodgeCooldown -= dt;
@@ -1534,10 +1564,12 @@ export class Player {
       this.mesh.position.y += this.jumpVelocity * dt;
       if (this.mesh.position.y <= 0) {
         this.mesh.position.y = 0;
+        this._landTimer = 0.35; // start landing recovery
         this.jumpVelocity = 0;
         this.isGrounded = true;
       }
     }
+    if (this._landTimer > 0) this._landTimer -= dt;
 
     // dash recharge
     if (this.dashCharges < CONFIG.DASH_CHARGES) {
@@ -1580,7 +1612,11 @@ export class Player {
     // multi-phase swing animation
     if (this.isAttacking) {
       this._swingTime += dt;
-      this._updateSwing();
+      if (this.weapon.type === 'spear') {
+        this._updateStab();
+      } else {
+        this._updateSwing();
+      }
     }
 
     // buff timers
@@ -1608,6 +1644,28 @@ export class Player {
     // Anubis ability timers
     if (this.earthquakeCooldown > 0) this.earthquakeCooldown -= dt;
     if (this.screamCooldown > 0) this.screamCooldown -= dt;
+
+    // Selket ability timers
+    if (this.tailBeamCooldown > 0) this.tailBeamCooldown -= dt;
+    if (this.pincerSlamCooldown > 0) this.pincerSlamCooldown -= dt;
+
+    // Seth ability timers
+    if (this.meteorCooldown > 0) this.meteorCooldown -= dt;
+    if (this.sandCataCooldown > 0) this.sandCataCooldown -= dt;
+    if (this.crownCooldown > 0) this.crownCooldown -= dt;
+    if (this.crownActive) {
+      this.crownTimer -= dt;
+      if (this.crownTimer <= 0) {
+        this.crownActive = false;
+        this.dashPenaltyTimer = CONFIG.SETH_CROWN_DASH_PENALTY;
+      }
+    }
+    if (this.dashPenaltyTimer > 0) this.dashPenaltyTimer -= dt;
+
+    // Horus ability timers
+    if (this.eclipseCooldown > 0) this.eclipseCooldown -= dt;
+    if (this.judgmentCooldown > 0) this.judgmentCooldown -= dt;
+    if (this.constellationCooldown > 0) this.constellationCooldown -= dt;
 
     // Mount animation
     if (this.mountActive && this.mountMesh) {
@@ -1731,22 +1789,134 @@ export class Player {
     const rollTarget = t * 0.03 * mb + weightShift * 0.01 * (1 - mb);
     this.upperBody.rotation.z = rollTarget;
 
-    // ── BLOCKING STANCE — brace: crouch + widen stance ──
+    // ── BLOCKING STANCE — full defensive brace ──
     if (this.isBlocking) {
-      this.leftLeg.rotation.x += (0.3 - this.leftLeg.rotation.x) * 6 * dt;
-      this.rightLeg.rotation.x += (0.3 - this.rightLeg.rotation.x) * 6 * dt;
-      this.leftLeg.rotation.z = 0.1;
-      this.rightLeg.rotation.z = -0.1;
+      // brace pulse — subtle breathing/tensing while holding block
+      const brace = Math.sin(this._idleTime * 2.5) * 0.02;
+      // deep crouch: both legs bent, wide stance
+      this.leftLeg.rotation.x += (0.4 - this.leftLeg.rotation.x) * 8 * dt;
+      this.rightLeg.rotation.x += (0.35 - this.rightLeg.rotation.x) * 8 * dt;
+      this.leftLeg.rotation.z = 0.15;
+      this.rightLeg.rotation.z = -0.15;
+      // drop body lower behind shield
+      this.upperBody.position.y += (-0.1 + brace - this.upperBody.position.y) * 8 * dt;
+      // turn body slightly to present shield
+      this.upperBody.rotation.y += (-0.2 - this.upperBody.rotation.y) * 6 * dt;
+      // shield arm: push forward + across body for coverage
+      this.leftArm.rotation.x += (-1.7 - this.leftArm.rotation.x) * 10 * dt;
+      this.leftArm.rotation.z += (0.45 - this.leftArm.rotation.z) * 10 * dt;
+      // weapon arm: pulled back tight, ready to counter-strike
+      this.rightArm.rotation.x += (-0.2 - this.rightArm.rotation.x) * 8 * dt;
+      this.rightArm.rotation.z += (-0.2 - this.rightArm.rotation.z) * 8 * dt;
+      // head ducks behind shield — tilt forward
+      this.upperBody.rotation.x += (-0.15 + brace - this.upperBody.rotation.x) * 6 * dt;
     }
 
-    // ── DASH — tilt forward dramatically ──
+    // ── DASH — full lunge animation ──
     if (this.dashTimer > 0) {
-      this.upperBody.rotation.x = 0.35;
+      const dashP = 1 - (this.dashTimer / CONFIG.DASH_DURATION); // 0→1 over dash
+      const burst = dashP < 0.3 ? dashP / 0.3 : 1; // quick ramp at start
+      // torso: lean forward hard
+      this.upperBody.rotation.x = 0.5 * burst;
+      // right arm: thrust forward (leading with weapon)
+      this.rightArm.rotation.x = -1.8 * burst;
+      this.rightArm.rotation.z = 0.15 * burst;
+      // left arm: swept back
+      this.leftArm.rotation.x = 0.6 * burst;
+      this.leftArm.rotation.z = 0.2 * burst;
+      // legs: front leg forward, back leg trails behind
+      this.leftLeg.rotation.x = -0.6 * burst;
+      this.rightLeg.rotation.x = 0.5 * burst;
+      // slight body drop (crouch into dash)
+      this.upperBody.position.y = -0.08 * burst;
+    } else {
+      // reset body drop after dash
+      if (this.upperBody.position.y < -0.01) {
+        this.upperBody.position.y += dt * 0.8;
+        if (this.upperBody.position.y > 0) this.upperBody.position.y = 0;
+      }
     }
 
-    // ── DODGE — lean sideways ──
+    // ── DODGE — sidestep roll animation ──
     if (this.dodgeTimer > 0) {
-      this.upperBody.rotation.z = this._dodgeSide * -0.5; // lean into the dodge (opposite of next dodge side)
+      const dodgeP = 1 - (this.dodgeTimer / CONFIG.DODGE_DURATION); // 0→1 over dodge
+      // side is -_dodgeSide because it was already flipped in tryDodge
+      const side = -this._dodgeSide;
+      // quick snap into pose then ease out
+      const snap = dodgeP < 0.25 ? dodgeP / 0.25 : 1 - (dodgeP - 0.25) / 0.75;
+      // torso: lean hard into dodge direction + slight forward crouch
+      this.upperBody.rotation.z = side * -0.6 * snap;
+      this.upperBody.rotation.x = 0.2 * snap;
+      // shield arm: brace outward (leading side)
+      this.leftArm.rotation.x = -0.3 * snap;
+      this.leftArm.rotation.z = side * 0.5 * snap;
+      // weapon arm: tuck in
+      this.rightArm.rotation.x = -0.4 * snap;
+      this.rightArm.rotation.z = side * -0.3 * snap;
+      // legs: leading leg steps out, trailing leg crosses
+      this.leftLeg.rotation.z = side * 0.35 * snap;
+      this.rightLeg.rotation.z = side * 0.2 * snap;
+      this.leftLeg.rotation.x = side > 0 ? -0.3 * snap : 0.2 * snap;
+      this.rightLeg.rotation.x = side > 0 ? 0.2 * snap : -0.3 * snap;
+      // slight body drop
+      this.upperBody.position.y = -0.06 * snap;
+    }
+
+    // ── JUMP — rising/falling/landing poses ──
+    if (!this.isGrounded) {
+      // normalize velocity to get phase: positive = rising, negative = falling
+      const vel = this.jumpVelocity;
+      const maxVel = 8; // initial jump velocity
+      if (vel > 0) {
+        // RISING — tuck legs up, arms reach upward
+        const rise = Math.min(vel / maxVel, 1);
+        // legs tuck up underneath
+        this.leftLeg.rotation.x += (-0.7 * rise - this.leftLeg.rotation.x) * 12 * dt;
+        this.rightLeg.rotation.x += (-0.5 * rise - this.rightLeg.rotation.x) * 12 * dt;
+        // arms sweep up
+        this.leftArm.rotation.x += (-1.4 * rise - this.leftArm.rotation.x) * 10 * dt;
+        this.rightArm.rotation.x += (-1.6 * rise - this.rightArm.rotation.x) * 10 * dt;
+        this.leftArm.rotation.z += (0.3 * rise - this.leftArm.rotation.z) * 10 * dt;
+        this.rightArm.rotation.z += (-0.3 * rise - this.rightArm.rotation.z) * 10 * dt;
+        // torso leans back slightly at launch
+        this.upperBody.rotation.x += (-0.15 * rise - this.upperBody.rotation.x) * 8 * dt;
+      } else {
+        // FALLING — legs extend down, arms trail up
+        const fall = Math.min(-vel / maxVel, 1);
+        // legs extend straight down / slightly forward to brace for landing
+        this.leftLeg.rotation.x += (0.2 * fall - this.leftLeg.rotation.x) * 10 * dt;
+        this.rightLeg.rotation.x += (0.15 * fall - this.rightLeg.rotation.x) * 10 * dt;
+        // arms trail above
+        this.leftArm.rotation.x += (-1.0 * fall - this.leftArm.rotation.x) * 8 * dt;
+        this.rightArm.rotation.x += (-1.2 * fall - this.rightArm.rotation.x) * 8 * dt;
+        this.leftArm.rotation.z += (0.4 * fall - this.leftArm.rotation.z) * 8 * dt;
+        this.rightArm.rotation.z += (-0.4 * fall - this.rightArm.rotation.z) * 8 * dt;
+        // torso tips forward preparing for landing
+        this.upperBody.rotation.x += (0.2 * fall - this.upperBody.rotation.x) * 6 * dt;
+      }
+    }
+
+    // ── LANDING — impact crouch then spring back up ──
+    if (this._landTimer > 0 && this.isGrounded) {
+      const landDur = 0.35;
+      const landP = 1 - (this._landTimer / landDur); // 0→1 over recovery
+      // first half: impact crouch, second half: spring back up
+      const impact = landP < 0.35 ? landP / 0.35 : 1 - (landP - 0.35) / 0.65;
+      // deep knee bend on impact
+      this.leftLeg.rotation.x += (0.55 * impact - this.leftLeg.rotation.x) * 14 * dt;
+      this.rightLeg.rotation.x += (0.5 * impact - this.rightLeg.rotation.x) * 14 * dt;
+      // wide stance for stability
+      this.leftLeg.rotation.z = 0.12 * impact;
+      this.rightLeg.rotation.z = -0.12 * impact;
+      // body drops low
+      this.upperBody.position.y += (-0.14 * impact - this.upperBody.position.y) * 14 * dt;
+      // torso pitches forward from momentum
+      this.upperBody.rotation.x += (0.25 * impact - this.upperBody.rotation.x) * 10 * dt;
+      // arms swing down and out to absorb impact
+      this.leftArm.rotation.x += (-0.3 * impact - this.leftArm.rotation.x) * 12 * dt;
+      this.rightArm.rotation.x += (-0.2 * impact - this.rightArm.rotation.x) * 12 * dt;
+      this.leftArm.rotation.z += (0.35 * impact - this.leftArm.rotation.z) * 12 * dt;
+      this.rightArm.rotation.z += (-0.35 * impact - this.rightArm.rotation.z) * 12 * dt;
     }
 
     // ── SOBEK TAIL — sway animation ──
@@ -1771,7 +1941,7 @@ export class Player {
     return true;
   }
 
-  /** Multi-phase downward slash animation */
+  /** Multi-phase downward slash animation — full body */
   _updateSwing() {
     const dir = this._swingDir;
     const t = this._swingTime;
@@ -1785,43 +1955,84 @@ export class Player {
     const RECOVER  = 0.16;
 
     if (this._swingPhase === 1) {
-      // ── WINDUP: raise arm overhead ──
+      // ── WINDUP: raise arm overhead, torso coils back ──
       const p = Math.min(t / WINDUP, 1);
       const ease = p * p;
       this.rightArm.rotation.x = REST_ARM_X + (-2.2 - REST_ARM_X) * ease;
       this.rightArm.rotation.z = dir * 0.15 * ease;
       this.weaponMeshGroup.rotation.x = REST_WPN_X - 0.5 * ease;
       this.weaponMeshGroup.rotation.z = dir * 0.1 * ease;
+      // torso coils: twist away from swing + lean back
+      this.upperBody.rotation.y = dir * -0.2 * ease;
+      this.upperBody.rotation.x = -0.12 * ease;
+      this.upperBody.rotation.z = dir * 0.08 * ease;
+      // shield arm braces
+      this.leftArm.rotation.x = REST_ARM_X + (-1.0 - REST_ARM_X) * ease;
+      this.leftArm.rotation.z = 0.15 * ease;
+      // weight shifts to back foot
+      this.rightLeg.rotation.x = -0.15 * ease;
+      this.leftLeg.rotation.x = 0.1 * ease;
       if (t >= WINDUP) { this._swingPhase = 2; this._swingTime = 0; }
 
     } else if (this._swingPhase === 2) {
-      // ── SLASH: fast downward chop ──
+      // ── SLASH: fast downward chop, torso snaps forward ──
       const p = Math.min(t / SLASH, 1);
       const ease = 1 - (1 - p) * (1 - p);
       this.rightArm.rotation.x = -2.2 + 2.5 * ease;
       this.rightArm.rotation.z = dir * (0.15 - 0.15 * ease);
       this.weaponMeshGroup.rotation.x = (REST_WPN_X - 0.5) + (1.8 - (REST_WPN_X - 0.5)) * ease;
       this.weaponMeshGroup.rotation.z = dir * 0.1 * (1 - ease);
+      // torso snaps: twist into swing + lunge forward
+      this.upperBody.rotation.y = dir * (-0.2 + 0.45 * ease);
+      this.upperBody.rotation.x = -0.12 + 0.35 * ease;
+      this.upperBody.rotation.z = dir * (0.08 - 0.16 * ease);
+      // shield arm swings opposite for momentum
+      this.leftArm.rotation.x = -1.0 + 0.6 * ease;
+      this.leftArm.rotation.z = 0.15 - 0.3 * ease;
+      // front foot stamps forward
+      this.rightLeg.rotation.x = -0.15 + 0.4 * ease;
+      this.leftLeg.rotation.x = 0.1 - 0.2 * ease;
+      // body drops into the swing
+      this.upperBody.position.y = -0.06 * ease;
       if (t >= SLASH) { this._swingPhase = 3; this._swingTime = 0; }
 
     } else if (this._swingPhase === 3) {
-      // ── FOLLOW-THROUGH: overshoot down ──
+      // ── FOLLOW-THROUGH: overshoot, momentum carries ──
       const p = Math.min(t / FOLLOW, 1);
       const ease = 1 - (1 - p) * (1 - p);
       this.rightArm.rotation.x = 0.3 + 0.2 * ease;
       this.rightArm.rotation.z = 0;
       this.weaponMeshGroup.rotation.x = 1.8 + 0.2 * ease;
       this.weaponMeshGroup.rotation.z = 0;
+      // torso continues twisting through
+      this.upperBody.rotation.y = dir * (0.25 + 0.05 * ease);
+      this.upperBody.rotation.x = 0.23 + 0.04 * ease;
+      this.upperBody.rotation.z = dir * (-0.08 - 0.02 * ease);
+      // left arm trails behind
+      this.leftArm.rotation.x = -0.4 + 0.1 * ease;
+      this.leftArm.rotation.z = -0.15;
       if (t >= FOLLOW) { this._swingPhase = 4; this._swingTime = 0; }
 
     } else if (this._swingPhase === 4) {
-      // ── RECOVER: ease back to rest pose ──
+      // ── RECOVER: ease everything back to rest ──
       const p = Math.min(t / RECOVER, 1);
       const ease = p * (2 - p);
       this.rightArm.rotation.x = 0.5 + (REST_ARM_X - 0.5) * ease;
       this.rightArm.rotation.z = 0;
       this.weaponMeshGroup.rotation.x = 2.0 + (REST_WPN_X - 2.0) * ease;
       this.weaponMeshGroup.rotation.z = 0;
+      // torso unwinds
+      this.upperBody.rotation.y *= (1 - ease);
+      this.upperBody.rotation.x += (0 - this.upperBody.rotation.x) * ease;
+      this.upperBody.rotation.z *= (1 - ease);
+      // shield arm returns
+      this.leftArm.rotation.x += (REST_ARM_X - this.leftArm.rotation.x) * ease;
+      this.leftArm.rotation.z *= (1 - ease);
+      // legs reset
+      this.rightLeg.rotation.x *= (1 - ease);
+      this.leftLeg.rotation.x *= (1 - ease);
+      // body rises back up
+      this.upperBody.position.y *= (1 - ease);
       if (t >= RECOVER) {
         this._swingPhase = 0;
         this.isAttacking = false;
@@ -1829,13 +2040,106 @@ export class Player {
         this.rightArm.rotation.z = 0;
         this.weaponMeshGroup.rotation.x = REST_WPN_X;
         this.weaponMeshGroup.rotation.z = 0;
+        this.upperBody.rotation.y = 0;
+        this.upperBody.rotation.z = 0;
+        this.leftArm.rotation.x = REST_ARM_X;
+        this.leftArm.rotation.z = 0;
+      }
+    }
+  }
+
+  /** Multi-phase forward thrust animation for spears */
+  _updateStab() {
+    const t = this._swingTime;
+    const REST_ARM_X = -0.7;
+    const REST_WPN_X = Math.PI / 2;
+
+    // phase durations — quick jab
+    const PULL   = 0.08;   // pull arm back
+    const THRUST = 0.06;   // stab forward
+    const HOLD   = 0.04;   // hold extended
+    const RETRACT = 0.14;  // pull back to rest
+
+    if (this._swingPhase === 1) {
+      // ── PULL BACK: arm cocks rearward, torso twists ──
+      const p = Math.min(t / PULL, 1);
+      const ease = p * p;
+      // arm pulls back behind shoulder
+      this.rightArm.rotation.x = REST_ARM_X + (-1.8 - REST_ARM_X) * ease;
+      this.rightArm.rotation.z = 0.1 * ease;
+      // weapon tips forward to point at target
+      this.weaponMeshGroup.rotation.x = REST_WPN_X + 0.3 * ease;
+      // torso twists back to coil
+      this.upperBody.rotation.y = -0.15 * ease;
+      this.upperBody.rotation.x = -0.08 * ease;
+      // back foot plants
+      this.rightLeg.rotation.x = -0.1 * ease;
+      this.leftLeg.rotation.x = 0.15 * ease;
+      if (t >= PULL) { this._swingPhase = 2; this._swingTime = 0; }
+
+    } else if (this._swingPhase === 2) {
+      // ── THRUST: arm shoots forward, body lunges ──
+      const p = Math.min(t / THRUST, 1);
+      const ease = 1 - (1 - p) * (1 - p);
+      // arm extends straight forward (negative x = forward in arm-space)
+      this.rightArm.rotation.x = -1.8 + (-0.2 - -1.8) * ease;
+      this.rightArm.rotation.z = 0.1 * (1 - ease);
+      // weapon stays level, pointing forward
+      this.weaponMeshGroup.rotation.x = (REST_WPN_X + 0.3) + (REST_WPN_X - (REST_WPN_X + 0.3)) * ease;
+      // torso snaps forward into lunge
+      this.upperBody.rotation.y = -0.15 + 0.25 * ease;
+      this.upperBody.rotation.x = -0.08 + 0.22 * ease;
+      // front foot stamps forward
+      this.rightLeg.rotation.x = -0.1 + 0.35 * ease;
+      this.leftLeg.rotation.x = 0.15 - 0.25 * ease;
+      // body drops slightly into the thrust
+      this.upperBody.position.y = -0.04 * ease;
+      if (t >= THRUST) { this._swingPhase = 3; this._swingTime = 0; }
+
+    } else if (this._swingPhase === 3) {
+      // ── HOLD: brief extension at full reach ──
+      this.rightArm.rotation.x = -0.2;
+      this.rightArm.rotation.z = 0;
+      this.weaponMeshGroup.rotation.x = REST_WPN_X;
+      this.upperBody.rotation.y = 0.1;
+      this.upperBody.rotation.x = 0.14;
+      if (t >= HOLD) { this._swingPhase = 4; this._swingTime = 0; }
+
+    } else if (this._swingPhase === 4) {
+      // ── RETRACT: pull everything back to rest ──
+      const p = Math.min(t / RETRACT, 1);
+      const ease = p * (2 - p);
+      this.rightArm.rotation.x = -0.2 + (REST_ARM_X - -0.2) * ease;
+      this.rightArm.rotation.z = 0;
+      this.weaponMeshGroup.rotation.x = REST_WPN_X;
+      this.weaponMeshGroup.rotation.z = 0;
+      // torso unwinds
+      this.upperBody.rotation.y *= (1 - ease);
+      this.upperBody.rotation.x += (0 - this.upperBody.rotation.x) * ease;
+      this.upperBody.rotation.z *= (1 - ease);
+      // legs reset
+      this.rightLeg.rotation.x *= (1 - ease);
+      this.leftLeg.rotation.x *= (1 - ease);
+      // body rises back
+      this.upperBody.position.y *= (1 - ease);
+      if (t >= RETRACT) {
+        this._swingPhase = 0;
+        this.isAttacking = false;
+        this.rightArm.rotation.x = REST_ARM_X;
+        this.rightArm.rotation.z = 0;
+        this.weaponMeshGroup.rotation.x = REST_WPN_X;
+        this.weaponMeshGroup.rotation.z = 0;
+        this.upperBody.rotation.y = 0;
+        this.upperBody.rotation.z = 0;
+        this.leftArm.rotation.x = REST_ARM_X;
+        this.leftArm.rotation.z = 0;
       }
     }
   }
 
   /** Try dash */
   tryDash() {
-    if (this.dashCharges <= 0 || this.dashTimer > 0) return false;
+    if (this.dashCharges <= 0 || this.dashTimer > 0 || this.dashPenaltyTimer > 0) return false;
     this.dashCharges--;
     this.dashTimer = CONFIG.DASH_DURATION;
     // dash in facing direction
@@ -1867,6 +2171,76 @@ export class Player {
   tryScream() {
     if (!this.hasAnubisName || this.screamCooldown > 0) return false;
     this.screamCooldown = CONFIG.ANUBIS_SCREAM_COOLDOWN;
+    return true;
+  }
+
+  /* ── Selket abilities ── */
+
+  grantSelketName() {
+    this.hasSelketName = true;
+  }
+
+  tryTailBeam() {
+    if (!this.hasSelketName || this.tailBeamCooldown > 0) return false;
+    this.tailBeamCooldown = CONFIG.SELKET_TAILBEAM_COOLDOWN;
+    return true;
+  }
+
+  tryPincerSlam() {
+    if (!this.hasSelketName || this.pincerSlamCooldown > 0) return false;
+    this.pincerSlamCooldown = CONFIG.SELKET_PINCER_COOLDOWN;
+    return true;
+  }
+
+  /* ── Seth abilities ── */
+
+  grantSethName() {
+    this.hasSethName = true;
+    this.hasHorusName = false; // mutually exclusive
+  }
+
+  tryMeteor() {
+    if (!this.hasSethName || this.meteorCooldown > 0) return false;
+    this.meteorCooldown = CONFIG.SETH_METEOR_COOLDOWN;
+    return true;
+  }
+
+  trySandCataclysm() {
+    if (!this.hasSethName || this.sandCataCooldown > 0) return false;
+    this.sandCataCooldown = CONFIG.SETH_SAND_CATA_COOLDOWN;
+    return true;
+  }
+
+  tryCrown() {
+    if (!this.hasSethName || this.crownCooldown > 0 || this.crownActive) return false;
+    this.crownCooldown = CONFIG.SETH_CROWN_COOLDOWN;
+    this.crownActive = true;
+    this.crownTimer = CONFIG.SETH_CROWN_DURATION;
+    return true;
+  }
+
+  /* ── Horus abilities ── */
+
+  grantHorusName() {
+    this.hasHorusName = true;
+    this.hasSethName = false; // mutually exclusive
+  }
+
+  tryEclipse() {
+    if (!this.hasHorusName || this.eclipseCooldown > 0) return false;
+    this.eclipseCooldown = CONFIG.HORUS_ECLIPSE_COOLDOWN;
+    return true;
+  }
+
+  tryJudgment() {
+    if (!this.hasHorusName || this.judgmentCooldown > 0) return false;
+    this.judgmentCooldown = CONFIG.HORUS_JUDGMENT_COOLDOWN;
+    return true;
+  }
+
+  tryConstellation() {
+    if (!this.hasHorusName || this.constellationCooldown > 0) return false;
+    this.constellationCooldown = CONFIG.HORUS_CONSTELLATION_COOLDOWN;
     return true;
   }
 

@@ -31,6 +31,15 @@ export class Enemy {
     }
 
     this.hp = this.maxHp;
+    // apply difficulty scaling
+    const dm = CONFIG._diffMult;
+    if (dm) {
+      this.maxHp = Math.round(this.maxHp * dm.enemyHp);
+      this.hp = this.maxHp;
+      this.damage *= dm.enemyDmg;
+      this.speed *= dm.enemySpeed;
+      this.gold = Math.round(this.gold * dm.goldMult);
+    }
     this.attackCooldown = 0;
     this.state = 'idle'; // idle | chase | attack | telegraph
     this.telegraphTimer = 0;
@@ -78,10 +87,6 @@ export class Enemy {
     const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.24 * s, 0.24 * s, 0.24 * s), bone);
     cranium.position.y = 1.48 * s;
     g.add(cranium);
-    // brow ridge
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.34 * s, 0.06 * s, 0.34 * s), boneDk);
-    brow.position.set(0, 1.52 * s, 0.14 * s);
-    g.add(brow);
     // eye sockets (dark recesses)
     const socketMat = M(0x332211);
     const socketGeo = new THREE.BoxGeometry(0.075 * s, 0.075 * s, 0.075 * s);
@@ -608,6 +613,17 @@ export class Enemy {
 }
 
 /* ── Enemy manager ── */
+
+/** Max weapon/armor tier that can drop at a given dungeon level */
+function maxDropTier(dungeonLevel) {
+  if (dungeonLevel <= 2) return 1;
+  if (dungeonLevel <= 4) return 2;
+  if (dungeonLevel <= 9) return 3;
+  if (dungeonLevel <= 14) return 4;
+  if (dungeonLevel <= 19) return 5;
+  return 6;
+}
+
 export class EnemyManager {
   constructor(scene, dungeonLevel) {
     this.scene = scene;
@@ -633,16 +649,21 @@ export class EnemyManager {
         e.speed = CONFIG.MINIBOSS_SPEED * 1.2;
         e.gold = CONFIG.MINIBOSS_GOLD * 2;
       }
-      // miniboss drops weapon upgrade or map fragment
-      const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k =>
-        CONFIG.WEAPONS[k].tier >= 1 && (this.dungeonLevel >= 5 || k !== 'the_sinner')
-      );
+      // miniboss drops weapon upgrade or map fragment (tier-gated by dungeon level)
+      const maxTier = maxDropTier(this.dungeonLevel);
+      const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k => {
+        const t = CONFIG.WEAPONS[k].tier;
+        return t >= 1 && t <= maxTier;
+      });
       // miniboss drops either a weapon or armor
       if (Math.random() < 0.55) {
-        const armorKeys = Object.keys(CONFIG.ARMORS).filter(k => CONFIG.ARMORS[k].tier >= 1 && (this.dungeonLevel >= 10 || k !== 'corrupted'));
+        const armorKeys = Object.keys(CONFIG.ARMORS).filter(k => {
+          const t = CONFIG.ARMORS[k].tier;
+          return t >= 1 && t <= maxTier;
+        });
         if (armorKeys.length > 0) e.dropsArmor = armorKeys[Math.floor(Math.random() * armorKeys.length)];
       } else {
-        e.dropsWeapon = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
+        if (weaponKeys.length > 0) e.dropsWeapon = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
       }
       e.dropsMapFragment = true;
       this.enemies.push(e);
@@ -670,15 +691,20 @@ export class EnemyManager {
       if (i === 0 && room.hasMapFragment) {
         e.dropsMapFragment = true;
       }
-      // chance to drop a weapon or armor
+      // chance to drop a weapon or armor (tier-gated by dungeon level)
       const dropRoll = Math.random();
+      const mt = maxDropTier(this.dungeonLevel);
       if (dropRoll < 0.12) {
-        const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k =>
-          CONFIG.WEAPONS[k].tier >= 1 && (this.dungeonLevel >= 5 || k !== 'the_sinner')
-        );
-        e.dropsWeapon = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
+        const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k => {
+          const t = CONFIG.WEAPONS[k].tier;
+          return t >= 1 && t <= mt;
+        });
+        if (weaponKeys.length > 0) e.dropsWeapon = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
       } else if (dropRoll < 0.22) {
-        const armorKeys = Object.keys(CONFIG.ARMORS).filter(k => CONFIG.ARMORS[k].tier >= 1 && (this.dungeonLevel >= 10 || k !== 'corrupted'));
+        const armorKeys = Object.keys(CONFIG.ARMORS).filter(k => {
+          const t = CONFIG.ARMORS[k].tier;
+          return t >= 1 && t <= mt;
+        });
         if (armorKeys.length > 0) e.dropsArmor = armorKeys[Math.floor(Math.random() * armorKeys.length)];
       }
       this.enemies.push(e);

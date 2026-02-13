@@ -62,7 +62,13 @@ export class Village {
     }
 
     // ── DUNGEON PORTAL — enter next dungeon ──
-    if (this.dungeonLevel >= 9) {
+    if (this.dungeonLevel >= 19) {
+      this._buildSplitPyramid(0, -35);
+      this.portalZone = { position: new THREE.Vector3(0, 0, -22), radius: 4.5 };
+    } else if (this.dungeonLevel >= 15) {
+      this._buildBentPyramid(0, -35);
+      this.portalZone = { position: new THREE.Vector3(0, 0, -22), radius: 4.5 };
+    } else if (this.dungeonLevel >= 9) {
       this._buildStepPyramid(0, -35);
       this.portalZone = { position: new THREE.Vector3(0, 0, -22), radius: 4.5 };
     } else if (this.dungeonLevel >= 4) {
@@ -1452,6 +1458,228 @@ export class Village {
 
     // ── COLLISION ──
     this.wallBoxes.push({ minX: x - steps[0].w / 2, maxX: x + steps[0].w / 2, minZ: z - steps[0].d / 2, maxZ: z + steps[0].d / 2 });
+  }
+
+  _buildBentPyramid(x, z) {
+    const M = (c) => pixelMat(c, 'wood');
+    const sandstone   = M(0xc4956a);
+    const sandstoneDk = M(0xa07852);
+    const sandstoneLt = M(0xd4a87a);
+
+    // ── BENT PYRAMID — lower half steep (~54°), upper half gentler (~43°) ──
+    // Lower half: 5 layers shrinking fast
+    const lowerLayers = [
+      { w: 28, d: 24, h: 2.5 },
+      { w: 25, d: 21, h: 2.5 },
+      { w: 22, d: 18, h: 2.5 },
+      { w: 19, d: 15, h: 2.5 },
+      { w: 16, d: 13, h: 2.5 },
+    ];
+    // Upper half: 5 layers shrinking less (gentler slope = "bent" look)
+    const upperLayers = [
+      { w: 15, d: 12, h: 2 },
+      { w: 13.5, d: 11, h: 2 },
+      { w: 12, d: 10, h: 2 },
+      { w: 10.5, d: 9, h: 2 },
+      { w: 9, d: 8, h: 1.5 },
+    ];
+
+    let y = 0;
+    const allLayers = [...lowerLayers, ...upperLayers];
+    const mats = [sandstone, sandstoneLt, sandstone, sandstoneDk, sandstoneLt, sandstone, sandstoneDk, sandstoneLt, sandstone, sandstoneDk];
+    for (let i = 0; i < allLayers.length; i++) {
+      const l = allLayers[i];
+      y += l.h / 2;
+      const block = new THREE.Mesh(new THREE.BoxGeometry(l.w, l.h, l.d), mats[i % mats.length]);
+      block.position.set(x, y, z);
+      this.group.add(block);
+      // lip at top
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(l.w + 0.2, 0.1, l.d + 0.2), sandstoneDk);
+      lip.position.set(x, y + l.h / 2, z);
+      this.group.add(lip);
+      y += l.h / 2;
+    }
+
+    // ── DARK ENTRANCE ──
+    const entranceW = 4, entranceH = 5;
+    const entrance = new THREE.Mesh(
+      new THREE.BoxGeometry(entranceW, entranceH, 0.5),
+      M(0x0a0800)
+    );
+    entrance.position.set(x, entranceH / 2, z + allLayers[0].d / 2 + 0.1);
+    this.group.add(entrance);
+    // lintel
+    const frameMat = M(0xa07852);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(entranceW + 1.5, 0.8, 1.0), frameMat);
+    lintel.position.set(x, entranceH + 0.4, z + allLayers[0].d / 2 + 0.15);
+    this.group.add(lintel);
+    // jambs
+    for (const sx of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.6, entranceH, 0.8), frameMat);
+      jamb.position.set(x + sx * (entranceW / 2 + 0.4), entranceH / 2, z + allLayers[0].d / 2 + 0.15);
+      this.group.add(jamb);
+    }
+
+    // ── SCORPION STATUES flanking entrance ──
+    const statueMat = M(0x331122);
+    const statueGold = M(0xddaa33);
+    for (const sx of [-1, 1]) {
+      // body / abdomen
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.5, 1.8), statueMat);
+      body.position.set(x + sx * 4.5, 0.75, z + allLayers[0].d / 2 + 0.5);
+      this.group.add(body);
+      // head
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), statueMat);
+      head.position.set(x + sx * 4.5, 1.7, z + allLayers[0].d / 2 + 1.0);
+      this.group.add(head);
+      // tail curving up
+      const tailBase = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.5, 0.2), statueMat);
+      tailBase.position.set(x + sx * 4.5, 2.0, z + allLayers[0].d / 2 - 0.3);
+      this.group.add(tailBase);
+      const tailTip = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.15), statueGold);
+      tailTip.position.set(x + sx * 4.5, 2.9, z + allLayers[0].d / 2 - 0.1);
+      this.group.add(tailTip);
+      // pincers
+      for (const psx of [-0.3, 0.3]) {
+        const pincer = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.3, 0.5), statueMat);
+        pincer.position.set(x + sx * 4.5 + psx, 1.5, z + allLayers[0].d / 2 + 1.4);
+        this.group.add(pincer);
+      }
+      // gold collar
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 0.6), statueGold);
+      collar.position.set(x + sx * 4.5, 1.6, z + allLayers[0].d / 2 + 0.5);
+      this.group.add(collar);
+    }
+
+    // ── TORCHES — orange/amber ──
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4, 0.25), M(0x554433));
+      post.position.set(x + sx * 3, 2, z + allLayers[0].d / 2 + 0.5);
+      this.group.add(post);
+      const flame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.4, 0.35),
+        new THREE.MeshLambertMaterial({ color: 0xff8833, emissive: 0xff6611, emissiveIntensity: 0.8 })
+      );
+      flame.position.set(x + sx * 3, 4.2, z + allLayers[0].d / 2 + 0.5);
+      this.group.add(flame);
+      const tLight = new THREE.PointLight(0xff8833, 0.6, 10);
+      tLight.position.set(x + sx * 3, 4.5, z + allLayers[0].d / 2 + 0.5);
+      this.group.add(tLight);
+    }
+
+    // ── HIEROGLYPHS ──
+    const glyphMat = M(0xddaa33);
+    const glyphs = [
+      [-2.5, 2], [-2.5, 3.5], [2.5, 2], [2.5, 3.5],
+      [-1, entranceH + 1], [0, entranceH + 1], [1, entranceH + 1],
+    ];
+    for (const [gx, gy] of glyphs) {
+      const glyph = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.12), glyphMat);
+      glyph.position.set(x + gx, gy, z + allLayers[0].d / 2 + 0.5);
+      this.group.add(glyph);
+    }
+
+    // ── COLLISION ──
+    this.wallBoxes.push({ minX: x - allLayers[0].w / 2, maxX: x + allLayers[0].w / 2, minZ: z - allLayers[0].d / 2, maxZ: z + allLayers[0].d / 2 });
+  }
+
+  _buildSplitPyramid(x, z) {
+    const M = (c) => pixelMat(c, 'wood');
+    const sethStone = M(0x882233);
+    const sethDk = M(0x661122);
+    const horusStone = M(0xccaa55);
+    const horusDk = M(0xaa8833);
+    const gold = M(0xddaa33);
+    const black = M(0x0a0800);
+
+    // ── LEFT HALF — Seth (dark red) ──
+    const layers = [
+      { w: 12, d: 24, h: 2.5 },
+      { w: 10.5, d: 21, h: 2.5 },
+      { w: 9, d: 18, h: 2.5 },
+      { w: 7.5, d: 15, h: 2.5 },
+      { w: 6, d: 12, h: 2 },
+      { w: 4.5, d: 10, h: 2 },
+      { w: 3, d: 8, h: 1.5 },
+    ];
+    let y = 0;
+    for (let i = 0; i < layers.length; i++) {
+      const l = layers[i];
+      y += l.h / 2;
+      // left (Seth) half
+      const leftBlock = new THREE.Mesh(new THREE.BoxGeometry(l.w / 2, l.h, l.d), i % 2 === 0 ? sethStone : sethDk);
+      leftBlock.position.set(x - l.w / 4, y, z);
+      this.group.add(leftBlock);
+      // right (Horus) half
+      const rightBlock = new THREE.Mesh(new THREE.BoxGeometry(l.w / 2, l.h, l.d), i % 2 === 0 ? horusStone : horusDk);
+      rightBlock.position.set(x + l.w / 4, y, z);
+      this.group.add(rightBlock);
+      y += l.h / 2;
+    }
+
+    // ── DARK ENTRANCE between halves ──
+    const entranceH = 5;
+    const entrance = new THREE.Mesh(new THREE.BoxGeometry(3, entranceH, 0.5), black);
+    entrance.position.set(x, entranceH / 2, z + layers[0].d / 2 + 0.1);
+    this.group.add(entrance);
+    // lintel
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(5, 0.8, 1.0), gold);
+    lintel.position.set(x, entranceH + 0.4, z + layers[0].d / 2 + 0.15);
+    this.group.add(lintel);
+
+    // ── SETH STATUE (Set animal) on left ──
+    const sethMat = M(0x661122);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.0, 0.8), sethMat);
+    body.position.set(x - 4, 1.0, z + layers[0].d / 2 + 0.5);
+    this.group.add(body);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.7), sethMat);
+    head.position.set(x - 4, 2.3, z + layers[0].d / 2 + 0.6);
+    this.group.add(head);
+    // snout
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.4), sethMat);
+    snout.position.set(x - 4, 2.2, z + layers[0].d / 2 + 1.1);
+    this.group.add(snout);
+    // ears
+    for (const sx of [-0.2, 0.2]) {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.35, 0.1), sethMat);
+      ear.position.set(x - 4 + sx, 2.7, z + layers[0].d / 2 + 0.5);
+      this.group.add(ear);
+    }
+
+    // ── HORUS STATUE (falcon) on right ──
+    const horusMat = M(0xccaa55);
+    const hBody = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.0, 0.8), horusMat);
+    hBody.position.set(x + 4, 1.0, z + layers[0].d / 2 + 0.5);
+    this.group.add(hBody);
+    const hHead = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), M(0xeeeedd));
+    hHead.position.set(x + 4, 2.3, z + layers[0].d / 2 + 0.5);
+    this.group.add(hHead);
+    // beak
+    const beak = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.25), M(0x997711));
+    beak.position.set(x + 4, 2.25, z + layers[0].d / 2 + 0.85);
+    this.group.add(beak);
+    // crown
+    const hCrown = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.5), M(0x2244aa));
+    hCrown.position.set(x + 4, 2.55, z + layers[0].d / 2 + 0.5);
+    this.group.add(hCrown);
+
+    // ── TORCHES — red left, gold right ──
+    for (const [sx, color] of [[-1, 0xff3322], [1, 0xffcc33]]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4, 0.25), M(0x554433));
+      post.position.set(x + sx * 2.5, 2, z + layers[0].d / 2 + 0.5);
+      this.group.add(post);
+      const flame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.4, 0.35),
+        new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.8 })
+      );
+      flame.position.set(x + sx * 2.5, 4.2, z + layers[0].d / 2 + 0.5);
+      this.group.add(flame);
+      const tLight = new THREE.PointLight(color, 0.6, 10);
+      tLight.position.set(x + sx * 2.5, 4.5, z + layers[0].d / 2 + 0.5);
+      this.group.add(tLight);
+    }
+
+    this.wallBoxes.push({ minX: x - layers[0].w / 2, maxX: x + layers[0].w / 2, minZ: z - layers[0].d / 2, maxZ: z + layers[0].d / 2 });
   }
 
   _buildWell(x, z) {

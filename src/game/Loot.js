@@ -79,8 +79,9 @@ class LootItem {
 
 /* ── Loot Manager ── */
 export class LootManager {
-  constructor(scene) {
+  constructor(scene, dungeonLevel) {
     this.scene = scene;
+    this.dungeonLevel = dungeonLevel || 1;
     this.items = [];
     this.nearbyItem = null; // closest interactable item
   }
@@ -94,8 +95,13 @@ export class LootManager {
     const cz = room.gy * S;
 
     if (room.type === 'loot') {
-      // weapon
-      const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k => CONFIG.WEAPONS[k].tier >= 1);
+      // weapon (tier-gated by dungeon level)
+      const lvl = this.dungeonLevel;
+      const maxTier = lvl <= 2 ? 1 : lvl <= 4 ? 2 : lvl <= 9 ? 3 : lvl <= 14 ? 4 : lvl <= 19 ? 5 : 6;
+      const weaponKeys = Object.keys(CONFIG.WEAPONS).filter(k => {
+        const t = CONFIG.WEAPONS[k].tier;
+        return t >= 1 && t <= maxTier;
+      });
       const wk = weaponKeys[Math.floor(Math.random() * weaponKeys.length)];
       this.items.push(new LootItem(this.scene, 'weapon', wk,
         new THREE.Vector3(cx + (Math.random() - 0.5) * 4, 0, cz + (Math.random() - 0.5) * 4)));

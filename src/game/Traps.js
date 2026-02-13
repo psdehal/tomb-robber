@@ -198,6 +198,7 @@ class Trap {
     let dmg = 0;
     const speed = CONFIG.CRUSH_WALL_SPEED;
     const cx = (this.startLeft + this.startRight) / 2;
+    const wallHalfW = 0.4; // half the wall thickness
 
     switch (this.phase) {
       case 0: // open — wait then start closing
@@ -207,31 +208,69 @@ class Trap {
           this.timer = 0;
         }
         break;
-      case 1: // closing
+      case 1: { // closing
         this.leftWall.position.x += speed * dt;
         this.rightWall.position.x -= speed * dt;
-        if (this.rightWall.position.x - this.leftWall.position.x <= this.closeGap) {
+        const gap = this.rightWall.position.x - this.leftWall.position.x;
+        if (gap <= this.closeGap) {
           this.phase = 2;
           this.timer = 0;
         }
-        // check crush
-        if (Math.abs(playerPos.x - cx) < (this.rightWall.position.x - this.leftWall.position.x) / 2 + 0.5
-            && Math.abs(playerPos.z - this.leftWall.position.z) < this.roomSize * 0.3) {
-          if (this.rightWall.position.x - this.leftWall.position.x < 2.5) {
-            dmg = CONFIG.CRUSH_WALL_DAMAGE * dt * 3;
+        // push player if between walls
+        const inZ = Math.abs(playerPos.z - this.leftWall.position.z) < this.roomSize * 0.3;
+        if (inZ) {
+          const leftEdge = this.leftWall.position.x + wallHalfW;
+          const rightEdge = this.rightWall.position.x - wallHalfW;
+          const pr = CONFIG.PLAYER_RADIUS;
+          // push player out of left wall
+          if (playerPos.x - pr < leftEdge && playerPos.x + pr > this.leftWall.position.x - wallHalfW) {
+            playerPos.x = Math.max(playerPos.x, leftEdge + pr);
+          }
+          // push player out of right wall
+          if (playerPos.x + pr > rightEdge && playerPos.x - pr < this.rightWall.position.x + wallHalfW) {
+            playerPos.x = Math.min(playerPos.x, rightEdge - pr);
+          }
+          // if player is caught between walls and gap is tight, deal crush damage
+          if (playerPos.x > leftEdge - pr && playerPos.x < rightEdge + pr) {
+            const innerGap = rightEdge - leftEdge;
+            if (innerGap < 1.8) {
+              // heavy damage scaling — tighter = more damage
+              const crushIntensity = 1 - (innerGap / 1.8);
+              dmg = CONFIG.CRUSH_WALL_DAMAGE * (1 + crushIntensity * 4) * dt;
+              // squish: store how crushed the player is (Game.js reads this)
+              this._crushAmount = crushIntensity;
+            }
           }
         }
         break;
-      case 2: // closed pause
+      }
+      case 2: { // closed pause — keep crushing if trapped
         this.timer += dt;
+        const inZ2 = Math.abs(playerPos.z - this.leftWall.position.z) < this.roomSize * 0.3;
+        if (inZ2) {
+          const leftEdge2 = this.leftWall.position.x + wallHalfW;
+          const rightEdge2 = this.rightWall.position.x - wallHalfW;
+          const pr2 = CONFIG.PLAYER_RADIUS;
+          // clamp player between walls
+          playerPos.x = Math.max(playerPos.x, leftEdge2 + pr2);
+          playerPos.x = Math.min(playerPos.x, rightEdge2 - pr2);
+          const innerGap2 = rightEdge2 - leftEdge2;
+          if (innerGap2 < 1.8 && playerPos.x > leftEdge2 - pr2 && playerPos.x < rightEdge2 + pr2) {
+            const crushIntensity2 = 1 - (innerGap2 / 1.8);
+            dmg = CONFIG.CRUSH_WALL_DAMAGE * (1 + crushIntensity2 * 4) * dt;
+            this._crushAmount = crushIntensity2;
+          }
+        }
         if (this.timer > CONFIG.CRUSH_WALL_PAUSE) {
           this.phase = 3;
           this.timer = 0;
         }
         break;
+      }
       case 3: // opening
         this.leftWall.position.x -= speed * dt;
         this.rightWall.position.x += speed * dt;
+        this._crushAmount = 0;
         if (this.leftWall.position.x <= this.startLeft) {
           this.leftWall.position.x = this.startLeft;
           this.rightWall.position.x = this.startRight;
@@ -255,6 +294,8 @@ class Trap {
   }
 
   _updateBoulder(dt, playerPos) {
+    this._boulderCrush = 0;
+
     if (!this.triggered) {
       // check if player steps on trigger
       const tx = this.trigger.position.x;
@@ -265,6 +306,7 @@ class Trap {
         this.triggered = true;
         this.boulder.visible = true;
         this.boulder.position.copy(this.boulderStart);
+        this._boulderHitTimer = 0;
       }
       return 0;
     }
@@ -273,23 +315,51 @@ class Trap {
     this.boulder.position.lerp(this.boulderEnd, CONFIG.BOULDER_SPEED * dt * 0.15);
     this.boulder.rotation.z -= CONFIG.BOULDER_SPEED * dt;
 
-    // check hit
-    const dist = new THREE.Vector2(
-      playerPos.x - this.boulder.position.x,
-      playerPos.z - this.boulder.position.z
-    ).length();
-    if (dist < CONFIG.BOULDER_RADIUS + CONFIG.PLAYER_RADIUS) {
-      // only damage once
-      this.active = false;
-      return CONFIG.BOULDER_DAMAGE;
+    // hit cooldown (allow repeat damage)
+    if (this._boulderHitTimer > 0) this._boulderHitTimer -= dt;
+
+    // check collision
+    let dmg = 0;
+    const bx = this.boulder.position.x;
+    const bz = this.boulder.position.z;
+    const dx2 = playerPos.x - bx;
+    const dz2 = playerPos.z - bz;
+    const dist = Math.sqrt(dx2 * dx2 + dz2 * dz2);
+    const hitRadius = CONFIG.BOULDER_RADIUS + CONFIG.PLAYER_RADIUS;
+
+    if (dist < hitRadius) {
+      // boulder is on top of the player — squish!
+      const overlap = hitRadius - dist;
+      const crushIntensity = Math.min(overlap / hitRadius, 1);
+      this._boulderCrush = crushIntensity;
+
+      // push player along boulder's roll direction
+      const rollDir = new THREE.Vector3().subVectors(this.boulderEnd, this.boulderStart).normalize();
+      playerPos.x += rollDir.x * CONFIG.BOULDER_SPEED * dt * 0.5;
+      playerPos.z += rollDir.z * CONFIG.BOULDER_SPEED * dt * 0.5;
+
+      // also push player sideways out from under the boulder
+      if (dist > 0.01) {
+        const pushX = dx2 / dist;
+        const pushZ = dz2 / dist;
+        playerPos.x += pushX * dt * 3;
+        playerPos.z += pushZ * dt * 3;
+      }
+
+      // deal damage on each hit tick
+      if (this._boulderHitTimer <= 0) {
+        dmg = CONFIG.BOULDER_DAMAGE;
+        this._boulderHitTimer = 0.3; // damage every 0.3s while crushed
+      }
     }
 
     // deactivate when reached end
     if (this.boulder.position.distanceTo(this.boulderEnd) < 0.5) {
       this.active = false;
       this.boulder.visible = false;
+      this._boulderCrush = 0;
     }
-    return 0;
+    return dmg;
   }
 
   _updateSpikePit(dt, playerPos) {

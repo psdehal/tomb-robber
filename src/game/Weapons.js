@@ -1137,6 +1137,406 @@ export function createWeaponMesh(type) {
 
       break;
     }
+
+    case 'pharaoh_edge': {
+      // ── PHARAOH EDGE — broad dark blade with gold edge, circular eye guard, angular wings ──
+      const peDark    = M(0x2a1a18);
+      const peBrown   = M(0x6b4a33);
+      const peGold    = M(0xccaa33);
+      const peGoldBr  = M(0xffdd55);
+      const peBlade   = M(0x4a3028);
+      const peBladeLt = M(0x8a6a55);
+      const peWhite   = M(0xeeddcc);
+      const peEyeMat  = new THREE.MeshLambertMaterial({ color: 0xffeecc, emissive: 0xddbb88, emissiveIntensity: 0.6, flatShading: true });
+
+      // ── HANDLE — dark wrapped grip ──
+      const peGrip = new THREE.Mesh(new THREE.BoxGeometry(0.04*2, 0.28, 0.04*2), peDark);
+      peGrip.position.y = -0.05;
+      g.add(peGrip);
+      for (let i = 0; i < 5; i++) {
+        const wrap = new THREE.Mesh(new THREE.BoxGeometry(0.05*2, 0.02, 0.05*2), peBrown);
+        wrap.position.y = -0.16 + i * 0.07;
+        g.add(wrap);
+      }
+      // pommel — angular gold
+      const pePommel = new THREE.Mesh(new THREE.BoxGeometry(0.06*2, 0.05, 0.06*2), peGold);
+      pePommel.position.y = -0.22;
+      g.add(pePommel);
+      const pePomTip = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.04*1.4, 0.04*1.4), peGoldBr);
+      pePomTip.position.y = -0.26;
+      g.add(pePomTip);
+
+      // ── CIRCULAR EYE GUARD — the signature feature ──
+      // outer ring (gold, approximated with 8 blocks)
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const r = 0.12;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), peGold);
+        seg.position.set(Math.cos(a) * r, 0.15 + Math.sin(a) * r, 0);
+        g.add(seg);
+      }
+      // inner ring (darker)
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const r = 0.07;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.035), peBrown);
+        seg.position.set(Math.cos(a) * r, 0.15 + Math.sin(a) * r, 0);
+        g.add(seg);
+      }
+      // center eye — bright glowing core
+      const peEye = new THREE.Mesh(new THREE.BoxGeometry(0.05*1.4, 0.05*1.4, 0.05*1.4), peEyeMat);
+      peEye.position.y = 0.15;
+      g.add(peEye);
+
+      // ── ANGULAR CROSSGUARD WINGS — extending outward ──
+      // left wing — stepped blocks
+      const wingL1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.12), peGold);
+      wingL1.position.set(0, 0.15, -0.16);
+      g.add(wingL1);
+      const wingL2 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.08), peBrown);
+      wingL2.position.set(0, 0.12, -0.26);
+      wingL2.rotation.x = 0.3;
+      g.add(wingL2);
+      const wingL3 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.06), peGold);
+      wingL3.position.set(0, 0.08, -0.32);
+      wingL3.rotation.x = 0.5;
+      g.add(wingL3);
+      // right wing
+      const wingR1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.12), peGold);
+      wingR1.position.set(0, 0.15, 0.16);
+      g.add(wingR1);
+      const wingR2 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.08), peBrown);
+      wingR2.position.set(0, 0.12, 0.26);
+      wingR2.rotation.x = -0.3;
+      g.add(wingR2);
+      const wingR3 = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.06), peGold);
+      wingR3.position.set(0, 0.08, 0.32);
+      wingR3.rotation.x = -0.5;
+      g.add(wingR3);
+
+      // ── BROAD BLADE — dark with gold edge, multi-layered ──
+      // main blade body — dark
+      const peBlade1 = new THREE.Mesh(new THREE.BoxGeometry(0.08*2, 0.7, 0.08*2), peBlade);
+      peBlade1.position.y = 0.58;
+      g.add(peBlade1);
+      // lighter inner panel
+      const peBladeInner = new THREE.Mesh(new THREE.BoxGeometry(0.05*2, 0.6, 0.05*2), peBladeLt);
+      peBladeInner.position.y = 0.56;
+      g.add(peBladeInner);
+      // gold edge highlights — left and right
+      const peEdgeL = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.68, 0.015), peGoldBr);
+      peEdgeL.position.set(-0.055, 0.58, 0);
+      g.add(peEdgeL);
+      const peEdgeR = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.68, 0.015), peGoldBr);
+      peEdgeR.position.set(0.055, 0.58, 0);
+      g.add(peEdgeR);
+      // dark center fuller
+      const peFull = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.5, 0.025), peDark);
+      peFull.position.y = 0.54;
+      g.add(peFull);
+      // stepped blade widening near guard
+      const peWide = new THREE.Mesh(new THREE.BoxGeometry(0.1*2, 0.08, 0.1*2), peBlade);
+      peWide.position.y = 0.28;
+      g.add(peWide);
+      // blade narrows toward tip — two taper blocks
+      const peTaper1 = new THREE.Mesh(new THREE.BoxGeometry(0.06*2, 0.1, 0.06*2), peBladeLt);
+      peTaper1.position.y = 0.96;
+      g.add(peTaper1);
+      const peTip = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.08, 0.04*1.4), peGold);
+      peTip.position.y = 1.04;
+      g.add(peTip);
+      // gold accent notches on blade edges (stepped pixel look)
+      for (let i = 0; i < 4; i++) {
+        const notch = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.02), peGold);
+        notch.position.set(-0.06, 0.4 + i * 0.15, 0);
+        g.add(notch);
+        const notch2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.02), peGold);
+        notch2.position.set(0.06, 0.45 + i * 0.15, 0);
+        g.add(notch2);
+      }
+      // reflection strip
+      const peRefl = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.55, 0.008), peWhite);
+      peRefl.position.set(0.025, 0.58, 0.045);
+      g.add(peRefl);
+      break;
+    }
+
+    case 'horus_fang': {
+      // ── HORUS FANG — gold/blue falcon khopesh with curved blade ──
+      const hfGold   = M(0xddaa33);
+      const hfGoldBr = M(0xffcc44);
+      const hfGoldDk = M(0x997711);
+      const hfBlue   = M(0x2244aa);
+      const hfBlueLt = M(0x3366cc);
+      const hfWhite  = M(0xeeeedd);
+      const hfEye    = new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0xffaa00, emissiveIntensity: 0.7, flatShading: true });
+
+      // grip — blue wrapped
+      const hfGrip = new THREE.Mesh(new THREE.BoxGeometry(0.04*2, 0.25, 0.04*2), hfBlue);
+      hfGrip.position.y = -0.02;
+      g.add(hfGrip);
+      for (let i = 0; i < 4; i++) {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.05*2, 0.02, 0.05*2), hfGoldDk);
+        w.position.y = -0.12 + i * 0.08;
+        g.add(w);
+      }
+      // pommel — falcon talon
+      const hfPom = new THREE.Mesh(new THREE.BoxGeometry(0.06*2, 0.06, 0.06*2), hfGold);
+      hfPom.position.y = -0.18;
+      g.add(hfPom);
+      const hfClaw1 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.02), hfGoldDk);
+      hfClaw1.position.set(-0.04, -0.24, 0);
+      hfClaw1.rotation.z = 0.3;
+      g.add(hfClaw1);
+      const hfClaw2 = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.02), hfGoldDk);
+      hfClaw2.position.set(0.04, -0.24, 0);
+      hfClaw2.rotation.z = -0.3;
+      g.add(hfClaw2);
+
+      // guard — falcon wing shape
+      const hfGuard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.45, 0.04), hfGold);
+      hfGuard.position.y = 0.14;
+      hfGuard.rotation.x = Math.PI / 2;
+      g.add(hfGuard);
+      // wing tips curving up
+      const hfWingL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.03), hfGoldBr);
+      hfWingL.position.set(0, 0.2, -0.24);
+      hfWingL.rotation.x = 0.4;
+      g.add(hfWingL);
+      const hfWingR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.03), hfGoldBr);
+      hfWingR.position.set(0, 0.2, 0.24);
+      hfWingR.rotation.x = -0.4;
+      g.add(hfWingR);
+      // eye of horus gem in center
+      const hfGem = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.04*1.4, 0.04*1.4), hfEye);
+      hfGem.position.y = 0.14;
+      g.add(hfGem);
+
+      // blade — curved khopesh (straight then hook)
+      const hfBlade = new THREE.Mesh(new THREE.BoxGeometry(0.06*2, 0.6, 0.06*2), hfGold);
+      hfBlade.position.y = 0.5;
+      g.add(hfBlade);
+      // blade edge
+      const hfEdge = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.58, 0.01), hfGoldBr);
+      hfEdge.position.set(0.04, 0.5, 0);
+      g.add(hfEdge);
+      // khopesh hook — forward curve at top
+      const hfHook1 = new THREE.Mesh(new THREE.BoxGeometry(0.05*2, 0.05*2, 0.12), hfGold);
+      hfHook1.position.set(0, 0.82, 0.06);
+      g.add(hfHook1);
+      const hfHook2 = new THREE.Mesh(new THREE.BoxGeometry(0.04*2, 0.04*2, 0.08), hfGoldBr);
+      hfHook2.position.set(0, 0.8, 0.14);
+      g.add(hfHook2);
+      // blue inlay on blade
+      const hfInlay1 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), hfBlue);
+      hfInlay1.position.set(0, 0.45, 0.04);
+      g.add(hfInlay1);
+      const hfInlay2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 0.03), hfBlueLt);
+      hfInlay2.position.set(0, 0.62, 0.04);
+      g.add(hfInlay2);
+      // reflection
+      const hfRefl = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.5, 0.008), hfWhite);
+      hfRefl.position.set(0.02, 0.5, 0.04);
+      g.add(hfRefl);
+      break;
+    }
+
+    case 'seth_cleaver': {
+      // ── SETH CLEAVER — massive dark red/black was-scepter greatsword ──
+      const scRed    = M(0x881122);
+      const scRedDk  = M(0x550a11);
+      const scBlack  = M(0x111111);
+      const scGold   = M(0xddaa33);
+      const scGoldDk = M(0x997711);
+      const scRedGlow = new THREE.MeshLambertMaterial({ color: 0xff2222, emissive: 0xcc0000, emissiveIntensity: 0.5, flatShading: true });
+
+      // long grip — black with red wraps
+      const scGrip = new THREE.Mesh(new THREE.BoxGeometry(0.045*2, 0.4, 0.045*2), scBlack);
+      scGrip.position.y = -0.05;
+      g.add(scGrip);
+      for (let i = 0; i < 6; i++) {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.055*2, 0.02, 0.055*2), scRedDk);
+        w.position.y = -0.2 + i * 0.08;
+        g.add(w);
+      }
+      // pommel — Set animal head (simplified)
+      const scPom = new THREE.Mesh(new THREE.BoxGeometry(0.08*2, 0.08, 0.06*2), scRed);
+      scPom.position.y = -0.3;
+      g.add(scPom);
+      // snout
+      const scSnout = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.06), scRed);
+      scSnout.position.set(0, -0.3, 0.06);
+      g.add(scSnout);
+      // ears
+      const scEarL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.02), scRedDk);
+      scEarL.position.set(-0.04, -0.24, 0);
+      g.add(scEarL);
+      const scEarR = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.02), scRedDk);
+      scEarR.position.set(0.04, -0.24, 0);
+      g.add(scEarR);
+      // red eye gems
+      const scEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.015, 0.015), scRedGlow);
+      scEyeL.position.set(-0.03, -0.28, 0.04);
+      g.add(scEyeL);
+      const scEyeR = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.015, 0.015), scRedGlow);
+      scEyeR.position.set(0.03, -0.28, 0.04);
+      g.add(scEyeR);
+
+      // guard — angular gold with red accents
+      const scGuard = new THREE.Mesh(new THREE.BoxGeometry(0.06*2, 0.6, 0.06*2), scGold);
+      scGuard.position.y = 0.18;
+      scGuard.rotation.x = Math.PI / 2;
+      g.add(scGuard);
+      // guard horns angled upward
+      const scHornL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), scRed);
+      scHornL.position.set(0, 0.24, -0.32);
+      scHornL.rotation.x = 0.4;
+      g.add(scHornL);
+      const scHornR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.03), scRed);
+      scHornR.position.set(0, 0.24, 0.32);
+      scHornR.rotation.x = -0.4;
+      g.add(scHornR);
+      // red gem in guard center
+      const scGem = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.04*1.4, 0.04*1.4), scRedGlow);
+      scGem.position.y = 0.18;
+      g.add(scGem);
+
+      // massive blade — dark with red veins
+      const scBlade = new THREE.Mesh(new THREE.BoxGeometry(0.1*2, 0.95, 0.1*2), scBlack);
+      scBlade.position.y = 0.7;
+      g.add(scBlade);
+      // red edge highlights
+      const scEdgeL = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.92, 0.015), scRed);
+      scEdgeL.position.set(-0.065, 0.7, 0);
+      g.add(scEdgeL);
+      const scEdgeR = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.92, 0.015), scRed);
+      scEdgeR.position.set(0.065, 0.7, 0);
+      g.add(scEdgeR);
+      // red vein patches
+      for (let i = 0; i < 5; i++) {
+        const vein = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.06), scRedDk);
+        vein.position.set((i % 2 === 0 ? 0.02 : -0.02), 0.35 + i * 0.16, 0);
+        g.add(vein);
+      }
+      // blade widens at base
+      const scWide = new THREE.Mesh(new THREE.BoxGeometry(0.12*2, 0.1, 0.12*2), scBlack);
+      scWide.position.y = 0.28;
+      g.add(scWide);
+      // tip — jagged
+      const scTip1 = new THREE.Mesh(new THREE.BoxGeometry(0.07*2, 0.1, 0.07*2), scBlack);
+      scTip1.position.y = 1.2;
+      g.add(scTip1);
+      const scTip2 = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.08, 0.04*1.4), scRed);
+      scTip2.position.y = 1.3;
+      g.add(scTip2);
+      // gold fuller
+      const scFull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.7, 0.03), scGoldDk);
+      scFull.position.y = 0.65;
+      g.add(scFull);
+      break;
+    }
+
+    case 'godslayer': {
+      // ── GODSLAYER — divine white/gold/blue massive blade with glowing runes ──
+      const gsWhite   = M(0xeeeeff);
+      const gsGold    = M(0xddaa33);
+      const gsGoldBr  = M(0xffdd55);
+      const gsBlue    = M(0x2244aa);
+      const gsBlueDk  = M(0x1a3388);
+      const gsBlack   = M(0x0a0a14);
+      const gsGlow    = new THREE.MeshLambertMaterial({ color: 0x88bbff, emissive: 0x4488ee, emissiveIntensity: 0.8, flatShading: true });
+      const gsGoldGlow = new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0xffaa00, emissiveIntensity: 0.7, flatShading: true });
+
+      // grip — white with gold bands
+      const gsGrip = new THREE.Mesh(new THREE.BoxGeometry(0.05*2, 0.35, 0.05*2), gsBlue);
+      gsGrip.position.y = -0.05;
+      g.add(gsGrip);
+      for (let i = 0; i < 5; i++) {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.06*2, 0.025, 0.06*2), gsGold);
+        w.position.y = -0.18 + i * 0.08;
+        g.add(w);
+      }
+      // pommel — large gold gem
+      const gsPom = new THREE.Mesh(new THREE.BoxGeometry(0.08*2, 0.08, 0.08*2), gsGold);
+      gsPom.position.y = -0.26;
+      g.add(gsPom);
+      const gsPomGem = new THREE.Mesh(new THREE.BoxGeometry(0.05*1.4, 0.05*1.4, 0.05*1.4), gsGoldGlow);
+      gsPomGem.position.y = -0.26;
+      g.add(gsPomGem);
+      // pommel spikes
+      for (const sz of [-0.06, 0.06]) {
+        const spike = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.02), gsGold);
+        spike.position.set(0, -0.32, sz);
+        g.add(spike);
+      }
+
+      // guard — ornate winged
+      const gsGuardMain = new THREE.Mesh(new THREE.BoxGeometry(0.06*2, 0.65, 0.06*2), gsGold);
+      gsGuardMain.position.y = 0.18;
+      gsGuardMain.rotation.x = Math.PI / 2;
+      g.add(gsGuardMain);
+      // ascending wing tips
+      for (const side of [-1, 1]) {
+        const wing1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.04), gsGoldBr);
+        wing1.position.set(0, 0.26, side * 0.34);
+        wing1.rotation.x = side * -0.5;
+        g.add(wing1);
+        const wing2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.03), gsWhite);
+        wing2.position.set(0, 0.36, side * 0.38);
+        wing2.rotation.x = side * -0.6;
+        g.add(wing2);
+      }
+      // twin blue gems on guard
+      const gsGemL = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.04*1.4, 0.04*1.4), gsGlow);
+      gsGemL.position.set(0, 0.18, -0.2);
+      g.add(gsGemL);
+      const gsGemR = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.04*1.4, 0.04*1.4), gsGlow);
+      gsGemR.position.set(0, 0.18, 0.2);
+      g.add(gsGemR);
+      // center divine eye
+      const gsEye = new THREE.Mesh(new THREE.BoxGeometry(0.05*1.4, 0.05*1.4, 0.05*1.4), gsGoldGlow);
+      gsEye.position.y = 0.18;
+      g.add(gsEye);
+
+      // blade — massive white with blue runes
+      const gsBlade = new THREE.Mesh(new THREE.BoxGeometry(0.1*2, 1.05, 0.1*2), gsWhite);
+      gsBlade.position.y = 0.76;
+      g.add(gsBlade);
+      // gold edges
+      const gsEdgeL = new THREE.Mesh(new THREE.BoxGeometry(0.015, 1.0, 0.015), gsGoldBr);
+      gsEdgeL.position.set(-0.07, 0.76, 0);
+      g.add(gsEdgeL);
+      const gsEdgeR = new THREE.Mesh(new THREE.BoxGeometry(0.015, 1.0, 0.015), gsGoldBr);
+      gsEdgeR.position.set(0.07, 0.76, 0);
+      g.add(gsEdgeR);
+      // blue rune inlays along blade
+      const runePositions = [0.4, 0.55, 0.7, 0.85, 1.0, 1.15];
+      for (let i = 0; i < runePositions.length; i++) {
+        const rune = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.04), gsGlow);
+        rune.position.set(i % 2 === 0 ? 0.02 : -0.02, runePositions[i], 0.06);
+        g.add(rune);
+      }
+      // center fuller — blue glowing
+      const gsFull = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.8, 0.025), gsBlueDk);
+      gsFull.position.y = 0.72;
+      g.add(gsFull);
+      // blade widens at base
+      const gsWide = new THREE.Mesh(new THREE.BoxGeometry(0.12*2, 0.1, 0.12*2), gsWhite);
+      gsWide.position.y = 0.3;
+      g.add(gsWide);
+      // tip — diamond shaped
+      const gsTip1 = new THREE.Mesh(new THREE.BoxGeometry(0.07*2, 0.12, 0.07*2), gsWhite);
+      gsTip1.position.y = 1.32;
+      g.add(gsTip1);
+      const gsTip2 = new THREE.Mesh(new THREE.BoxGeometry(0.04*1.4, 0.08, 0.04*1.4), gsGoldBr);
+      gsTip2.position.y = 1.42;
+      g.add(gsTip2);
+      // point light glow
+      const gsLight = new THREE.PointLight(0x4488ee, 0.3, 2);
+      gsLight.position.y = 0.8;
+      g.add(gsLight);
+      break;
+    }
   }
   return g;
 }

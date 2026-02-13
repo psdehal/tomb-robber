@@ -12,6 +12,7 @@ export class HUD {
     ];
     this.weaponDisplay = document.getElementById('weapon-display');
     this.moneyDisplay = document.getElementById('money-display');
+    this.itemDisplay = document.getElementById('item-display');
     this.interactPrompt = document.getElementById('interact-prompt');
     this.bossBar = document.getElementById('boss-bar');
     this.bossBarContainer = document.getElementById('boss-bar-container');
@@ -37,6 +38,15 @@ export class HUD {
 
     // money
     this.moneyDisplay.textContent = `Gold: ${player.money}`;
+
+    // consumable item
+    if (player.inventory && player.inventory.length > 0) {
+      const item = player.inventory[0];
+      this.itemDisplay.textContent = `TAB: ${item.name} (${player.inventory.length})`;
+      this.itemDisplay.style.display = 'block';
+    } else {
+      this.itemDisplay.style.display = 'none';
+    }
 
     // interact prompt
     this.interactPrompt.style.display = nearbyItem ? 'block' : 'none';

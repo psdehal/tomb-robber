@@ -28,6 +28,9 @@ export class Dungeon {
     this.bossPos = new THREE.Vector3();
     this.sobekRoomCenter = null;  // Vector3 center of 3x3 boss area (level 5+)
     this.sobekRoomCells = [];     // array of {gx, gy} for all 9 sobek boss cells
+    this.dualBossRoom = false;    // level 20 dual-corridor boss room
+    this.sethPos = null;          // Vector3 for Seth arena (level 20)
+    this.horusPos = null;         // Vector3 for Horus arena (level 20)
     scene.add(this.group);
   }
 
@@ -160,6 +163,53 @@ export class Dungeon {
       this.sobekRoomCenter = new THREE.Vector3(
         bx * CONFIG.ROOM_SIZE, 0, by * CONFIG.ROOM_SIZE
       );
+    }
+
+    // ── DUAL-CORRIDOR BOSS ROOM for dungeon level 20 ──
+    if (this.dungeonLevel === 20 && this.sobekRoomCenter) {
+      this.dualBossRoom = true;
+      const bc = this.path[this.path.length - 1];
+      const S = CONFIG.ROOM_SIZE;
+      // Left corridor (3 rooms west) → Seth arena
+      for (let i = 1; i <= 3; i++) {
+        const sx = bc.x - i;
+        const sy = bc.y;
+        if (sy >= 0 && sy < H && sx >= 0 && sx < W) {
+          if (!this.grid[sy][sx]) {
+            this.grid[sy][sx] = this._makeRoom(i === 3 ? 'seth_arena' : 'normal', sx, sy);
+          } else {
+            this.grid[sy][sx].type = i === 3 ? 'seth_arena' : this.grid[sy][sx].type;
+          }
+          // connect to previous
+          const prevX = sx + 1;
+          if (this.grid[sy][prevX]) {
+            this.grid[sy][sx].doors.east = true;
+            this.grid[sy][prevX].doors.west = true;
+          }
+        }
+      }
+      const sethGx = Math.max(0, bc.x - 3);
+      this.sethPos = new THREE.Vector3(sethGx * S, 0, bc.y * S);
+
+      // Right corridor (3 rooms east) → Horus arena
+      for (let i = 1; i <= 3; i++) {
+        const hx = bc.x + i;
+        const hy = bc.y;
+        if (hy >= 0 && hy < H && hx >= 0 && hx < W) {
+          if (!this.grid[hy][hx]) {
+            this.grid[hy][hx] = this._makeRoom(i === 3 ? 'horus_arena' : 'normal', hx, hy);
+          } else {
+            this.grid[hy][hx].type = i === 3 ? 'horus_arena' : this.grid[hy][hx].type;
+          }
+          const prevX = hx - 1;
+          if (this.grid[hy][prevX]) {
+            this.grid[hy][hx].doors.west = true;
+            this.grid[hy][prevX].doors.east = true;
+          }
+        }
+      }
+      const horusGx = Math.min(W - 1, bc.x + 3);
+      this.horusPos = new THREE.Vector3(horusGx * S, 0, bc.y * S);
     }
 
     // connect consecutive path rooms (only if adjacent)
@@ -315,6 +365,11 @@ export class Dungeon {
     // build 3D
     this._buildGeometry();
 
+    // build corridor archways for level 20
+    if (this.dualBossRoom) {
+      this._buildCorridorArchways();
+    }
+
     // set positions
     this.entrancePos.set(
       this.path[0].x * CONFIG.ROOM_SIZE,
@@ -341,6 +396,60 @@ export class Dungeon {
   /** World center of a grid cell */
   roomCenter(gx, gy) {
     return new THREE.Vector3(gx * CONFIG.ROOM_SIZE, 0, gy * CONFIG.ROOM_SIZE);
+  }
+
+  _buildCorridorArchways() {
+    const S = CONFIG.ROOM_SIZE;
+    const WH = CONFIG.WALL_HEIGHT;
+    const bc = this.path[this.path.length - 1];
+    const cx = bc.x * S;
+    const cz = bc.y * S;
+    const sethMat = pixelMat(0x881122, 'stone');
+    const horusMat = pixelMat(0xddaa33, 'gold');
+    const glowRed = new THREE.MeshLambertMaterial({ color: 0xff2222, emissive: 0xcc0000, emissiveIntensity: 0.6, flatShading: true });
+    const glowGold = new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0xffaa00, emissiveIntensity: 0.6, flatShading: true });
+
+    // left archway group (Seth — red, west side)
+    this.sethArchGroup = new THREE.Group();
+    const leftX = cx - S / 2;
+    for (const dz of [-2, 2]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1, WH, 1), sethMat);
+      pillar.position.set(leftX, WH / 2, cz + dz);
+      this.sethArchGroup.add(pillar);
+    }
+    const lintelL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 5), sethMat);
+    lintelL.position.set(leftX, WH - 0.4, cz);
+    this.sethArchGroup.add(lintelL);
+    const gemL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), glowRed);
+    gemL.position.set(leftX + 0.6, WH * 0.6, cz);
+    this.sethArchGroup.add(gemL);
+    const lightL = new THREE.PointLight(0xff2222, 0.5, 8);
+    lightL.position.set(leftX + 1, WH * 0.6, cz);
+    this.sethArchGroup.add(lightL);
+    this.group.add(this.sethArchGroup);
+
+    // right archway group (Horus — gold, east side)
+    this.horusArchGroup = new THREE.Group();
+    const rightX = cx + S / 2;
+    for (const dz of [-2, 2]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1, WH, 1), horusMat);
+      pillar.position.set(rightX, WH / 2, cz + dz);
+      this.horusArchGroup.add(pillar);
+    }
+    const lintelR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 5), horusMat);
+    lintelR.position.set(rightX, WH - 0.4, cz);
+    this.horusArchGroup.add(lintelR);
+    const gemR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), glowGold);
+    gemR.position.set(rightX - 0.6, WH * 0.6, cz);
+    this.horusArchGroup.add(gemR);
+    const lightR = new THREE.PointLight(0xffcc33, 0.5, 8);
+    lightR.position.set(rightX - 1, WH * 0.6, cz);
+    this.horusArchGroup.add(lightR);
+    this.group.add(this.horusArchGroup);
+
+    // store entrance positions (just past the archway, inside the corridor)
+    this.sethArchPos = new THREE.Vector3(leftX - 2, 0, cz);
+    this.horusArchPos = new THREE.Vector3(rightX + 2, 0, cz);
   }
 
   /* ── internals ── */
@@ -388,6 +497,9 @@ export class Dungeon {
     this.grid.length = 0;
     this.sobekRoomCenter = null;
     this.sobekRoomCells = [];
+    this.dualBossRoom = false;
+    this.sethPos = null;
+    this.horusPos = null;
   }
 
   /* ── 3D geometry ── */

@@ -2,25 +2,92 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { pixelMat } from './PixelTextures.js';
 
+/* ── Shared boss burn (DoT) helpers ── */
+function initBossBurn(boss) {
+  boss.burnTimer = 0;
+  boss.burnTickTimer = 0;
+  boss.burnDamage = 0;
+  boss.burnInterval = 0;
+  boss._fireMeshes = null;
+}
+function applyBossBurn(boss, damage, interval, duration) {
+  boss.burnDamage = damage;
+  boss.burnInterval = interval;
+  boss.burnTimer = duration;
+  boss.burnTickTimer = interval;
+  if (!boss._fireMeshes && boss.mesh) {
+    const mats = [
+      new THREE.MeshLambertMaterial({ color: 0xffffcc, emissive: 0xffeeaa, emissiveIntensity: 1.0 }),
+      new THREE.MeshLambertMaterial({ color: 0xff8800, emissive: 0xff6600, emissiveIntensity: 0.7 }),
+      new THREE.MeshLambertMaterial({ color: 0xff3300, emissive: 0xcc2200, emissiveIntensity: 0.5 }),
+    ];
+    const particles = [];
+    for (let i = 0; i < 12; i++) {
+      const sz = 0.1 + Math.random() * 0.15;
+      const p = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mats[Math.floor(Math.random() * mats.length)]);
+      const y = 0.3 + Math.random() * 1.8;
+      p.position.set((Math.random() - 0.5) * 0.6, y, (Math.random() - 0.5) * 0.6);
+      p._baseY = y; p._freq = 3 + Math.random() * 3; p._phase = Math.random() * 6.28;
+      boss.mesh.add(p);
+      particles.push(p);
+    }
+    boss._fireMeshes = particles;
+    boss._fireTime = 0;
+  }
+}
+function tickBossBurn(boss, dt) {
+  if (boss.burnTimer <= 0) return;
+  boss.burnTimer -= dt;
+  boss.burnTickTimer -= dt;
+  if (boss.burnTickTimer <= 0) {
+    boss.takeDamage(boss.burnDamage);
+    boss.burnTickTimer += boss.burnInterval;
+    if (!boss.alive) return;
+  }
+  if (boss._fireMeshes) {
+    boss._fireTime = (boss._fireTime || 0) + dt;
+    const t = boss._fireTime;
+    for (const p of boss._fireMeshes) {
+      p.position.y = p._baseY + Math.sin(t * p._freq + p._phase) * 0.12;
+      p.scale.setScalar(0.5 + 0.5 * Math.sin(t * p._freq * 2 + p._phase));
+      p.rotation.y = t * 2;
+    }
+  }
+  if (boss.burnTimer <= 0) {
+    boss.burnTimer = 0;
+    boss.burnDamage = 0;
+    if (boss._fireMeshes) {
+      for (const p of boss._fireMeshes) boss.mesh.remove(p);
+      boss._fireMeshes = null;
+    }
+  }
+}
+
 /**
  * Mummy boss — lives in the final tomb room.
  * Attacks: melee swipe, summon skeletons, ground slam.
  */
 export class MummyBoss {
-  constructor(scene, position) {
+  constructor(scene, position, dungeonLevel) {
     this.scene = scene;
     this.alive = true;
     this.active = false; // only activates when player enters room
-    this.name = 'ANCIENT MUMMY';
 
-    this.maxHp = CONFIG.MUMMY_HP;
+    // scale stats with dungeon level
+    const lvl = dungeonLevel || 1;
+    const scale = 1 + (lvl - 1) * 0.15; // +15% per level
+    this.name = lvl >= 12 ? 'TOMB OVERLORD' : lvl >= 8 ? 'CURSED PHARAOH' : lvl >= 4 ? 'RISEN GUARDIAN' : 'ANCIENT MUMMY';
+
+    this.maxHp = Math.round(CONFIG.MUMMY_HP * scale);
     this.hp = this.maxHp;
-    this.damage = CONFIG.MUMMY_DAMAGE;
-    this.speed = CONFIG.MUMMY_SPEED;
+    this.damage = Math.round(CONFIG.MUMMY_DAMAGE * scale * 10) / 10;
+    this.speed = CONFIG.MUMMY_SPEED + (lvl - 1) * 0.1;
     this.attackSpeed = CONFIG.MUMMY_ATTACK_SPEED;
     this.attackRange = CONFIG.MUMMY_ATTACK_RANGE;
     this.aggroRange = CONFIG.MUMMY_AGGRO_RANGE;
-    this.gold = CONFIG.MUMMY_GOLD;
+    this.gold = Math.round(CONFIG.MUMMY_GOLD * scale);
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
 
     this.state = 'idle';
     this.attackCooldown = 0;
@@ -210,8 +277,11 @@ export class MummyBoss {
     this.state = 'chase';
   }
 
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
   update(dt, playerPos) {
     if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
 
     const dist = this.mesh.position.distanceTo(playerPos);
     const dir = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
@@ -440,6 +510,8 @@ export class SarcophagusBoss {
     this.hp = this.maxHp;
     this.damage = CONFIG.SARCOPHAGUS_DAMAGE;
     this.gold = CONFIG.SARCOPHAGUS_GOLD;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
 
     this.beamTimer = CONFIG.SARCOPHAGUS_BEAM_INTERVAL;
     this.beams = [];
@@ -664,8 +736,11 @@ export class SarcophagusBoss {
     this.scene.remove(this.mesh);
   }
 
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
   update(dt, playerPos) {
     if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
 
     this._glowTime += dt;
 
@@ -805,6 +880,8 @@ export class PharaohBoss {
     this.attackRange = CONFIG.PHARAOH_ATTACK_RANGE;
     this.aggroRange = CONFIG.PHARAOH_AGGRO_RANGE;
     this.gold = CONFIG.PHARAOH_GOLD;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
 
     this.state = 'idle';
     this.attackCooldown = 0;
@@ -1229,8 +1306,11 @@ export class PharaohBoss {
     this.state = 'chase';
   }
 
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
   update(dt, playerPos) {
     if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
 
     const dist = this.mesh.position.distanceTo(playerPos);
     const dir = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
@@ -1457,6 +1537,8 @@ export class BrokenPharaohBoss {
     this.attackRange = CONFIG.BROKEN_PHARAOH_ATTACK_RANGE;
     this.aggroRange = CONFIG.BROKEN_PHARAOH_AGGRO_RANGE;
     this.gold = CONFIG.BROKEN_PHARAOH_GOLD;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
 
     this.state = 'idle';
     this.attackCooldown = 0;
@@ -1838,8 +1920,11 @@ export class BrokenPharaohBoss {
     this.state = 'chase';
   }
 
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
   update(dt, playerPos) {
     if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
 
     const dist = this.mesh.position.distanceTo(playerPos);
     const dir = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
@@ -2031,6 +2116,8 @@ export class CrocodileEnemy {
     this.hp = CONFIG.SOBEK_CROC_HP;
     this.maxHp = CONFIG.SOBEK_CROC_HP;
     this.damage = CONFIG.SOBEK_CROC_DAMAGE;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
     this.rushSpeed = CONFIG.SOBEK_CROC_RUSH_SPEED;
     this.chargeTime = CONFIG.SOBEK_CROC_CHARGE_TIME;
     this.rushDuration = CONFIG.SOBEK_CROC_RUSH_DURATION;
@@ -2042,6 +2129,9 @@ export class CrocodileEnemy {
     this.hitDealt = false;
     this._chargeGlow = 0;
     this._tailPhase = 0;
+    this._isAlly = false;       // set true for player-summoned crocs
+    this._biteCooldown = 0;     // melee bite cooldown for ally mode
+    this._biteAnimTime = 0;     // bite animation timer
 
     this.mesh = this._build();
     this.mesh.position.copy(position);
@@ -2243,8 +2333,11 @@ export class CrocodileEnemy {
     this._chargeGlow = 0;
   }
 
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
   update(dt, playerPos) {
     if (!this.alive) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
     if (this.state === 'idle') return;
 
     this.stateTimer += dt;
@@ -2252,6 +2345,66 @@ export class CrocodileEnemy {
 
     const pos = this.mesh.position;
 
+    // ── ALLY MODE: walk toward target + melee bite, no bull rush ──
+    if (this._isAlly) {
+      if (this._biteCooldown > 0) this._biteCooldown -= dt;
+      const dir = new THREE.Vector3().subVectors(playerPos, pos);
+      dir.y = 0;
+      const dist = dir.length();
+
+      if (dist > 0.01) {
+        this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+        dir.normalize();
+      }
+
+      if (dist > 2.0) {
+        // walk toward target
+        pos.addScaledVector(dir, this.walkSpeed * dt);
+        pos.y = 0;
+        this._biteAnimTime = 0;
+      } else if (this._biteCooldown <= 0) {
+        // in range — bite attack
+        this._biteAnimTime += dt;
+        this.hitDealt = false;
+      }
+
+      // tail sway
+      for (let i = 0; i < this._tailSegments.length; i++) {
+        this._tailSegments[i].rotation.y = Math.sin(this._tailPhase + i * 0.6) * 0.12 * (i + 1);
+      }
+      // leg animation
+      if (this._legs) {
+        const moving = dist > 2.0;
+        const legT = Math.sin(this._tailPhase * 0.8);
+        const amp = moving ? 0.3 : 0;
+        this._legs[0].rotation.x = legT * amp;
+        this._legs[1].rotation.x = -legT * amp;
+        this._legs[2].rotation.x = -legT * amp;
+        this._legs[3].rotation.x = legT * amp;
+      }
+      // jaw bite animation
+      if (this._jaw) {
+        if (this._biteAnimTime > 0 && this._biteAnimTime < 0.5) {
+          const bp = this._biteAnimTime / 0.5;
+          // open then snap shut
+          this._jaw.rotation.x = bp < 0.3 ? (bp / 0.3) * 0.3 : 0.3 * (1 - (bp - 0.3) / 0.2);
+          if (bp >= 0.5) this._jaw.rotation.x = 0;
+        } else {
+          this._jaw.rotation.x = 0;
+        }
+      }
+
+      // update HP bar
+      const ratio = Math.max(0, this.hp / this.maxHp);
+      this._hpBar.scale.x = ratio;
+      this._hpBar.position.x = -(1 - ratio) * this._hpBarFull * 0.5;
+      if (ratio > 0.5) this._hpBar.material.color.setHex(0x44cc44);
+      else if (ratio > 0.25) this._hpBar.material.color.setHex(0xcccc22);
+      else this._hpBar.material.color.setHex(0xcc2222);
+      return;
+    }
+
+    // ── ENEMY MODE (original behavior) ──
     switch (this.state) {
       case 'stalking': {
         // Walk toward player
@@ -2416,6 +2569,19 @@ export class CrocodileEnemy {
   }
 
   getAttackDamage(playerPos) {
+    // ally bite attack
+    if (this._isAlly) {
+      if (!this.alive || this.hitDealt || this._biteAnimTime < 0.15 || this._biteCooldown > 0) return 0;
+      const dist = this.mesh.position.distanceTo(playerPos);
+      if (dist < 2.5) {
+        this.hitDealt = true;
+        this._biteCooldown = 1.2; // bite every 1.2s
+        this._biteAnimTime = 0;
+        return this.damage;
+      }
+      return 0;
+    }
+    // enemy bull rush attack
     if (!this.alive || this.state !== 'rushing' || this.hitDealt) return 0;
     const dist = this.mesh.position.distanceTo(playerPos);
     if (dist < 2.5) {
@@ -2934,6 +3100,8 @@ export class AnubisBoss {
     this.attackRange = CONFIG.ANUBIS_ATTACK_RANGE;
     this.aggroRange = CONFIG.ANUBIS_AGGRO_RANGE;
     this.gold = CONFIG.ANUBIS_GOLD;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
 
     this.state = 'idle';
     this.attackCooldown = 0;
@@ -3347,8 +3515,11 @@ export class AnubisBoss {
     this.state = 'chase';
   }
 
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
   update(dt, playerPos) {
     if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
 
     const dist = this.mesh.position.distanceTo(playerPos);
     const dir = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
@@ -3597,6 +3768,991 @@ export class AnubisBoss {
   }
 
   remove() {
+    if (this.mesh) this.scene.remove(this.mesh);
+  }
+}
+
+/**
+ * Selket boss — half-human, half-scorpion goddess. Dungeon level 15+.
+ * AI: chases → stings → flees 10s to reload → shockwave every 50s.
+ */
+export class SelketBoss {
+  constructor(scene, position) {
+    this.scene = scene;
+    this.alive = true;
+    this.active = false;
+    this.name = 'SELKET';
+
+    this.maxHp = CONFIG.SELKET_HP;
+    this.hp = this.maxHp;
+    this.damage = CONFIG.SELKET_DAMAGE;
+    this.speed = CONFIG.SELKET_SPEED;
+    this.attackSpeed = CONFIG.SELKET_ATTACK_SPEED;
+    this.attackRange = CONFIG.SELKET_ATTACK_RANGE;
+    this.aggroRange = CONFIG.SELKET_AGGRO_RANGE;
+    this.gold = CONFIG.SELKET_GOLD;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
+
+    this.state = 'idle';
+    this.hitDealt = false;
+    this._atkPhase = 0;
+    this._atkTime = 0;
+    this._walkCycle = 0;
+    this._idleTime = 0;
+    this._moveBlend = 0;
+    this._hitRecoil = 0;
+    this._eyeGlow = 0;
+
+    // Selket-specific
+    this.stingReloadTimer = 0;
+    this.shockwaveTimer = CONFIG.SELKET_SHOCKWAVE_INTERVAL;
+    this.fleeDir = null;
+    this.onShockwave = null; // callback set by Game.js
+    this._shockwaveAnimTime = 0;
+
+    this.mesh = this._build();
+    this.mesh.position.copy(position);
+    this.mesh.position.y = 0;
+    scene.add(this.mesh);
+
+    this.spawnPos = position.clone();
+    this._bossRadius = 1.5; // collision radius for wall checks
+  }
+
+  _build() {
+    const g = new THREE.Group();
+    const M = (c) => pixelMat(c, 'dark');
+
+    const chitin     = M(0x661122);
+    const chitinDk   = M(0x1a0a0a);
+    const chitinLt   = M(0x882233);
+    const gold       = M(0xddaa33);
+    const goldBright = M(0xffcc44);
+    const skin       = M(0xcc9966);
+    const skinDk     = M(0x996644);
+    const black      = M(0x0a0a0a);
+    const eyeMat     = new THREE.MeshLambertMaterial({ color: 0xffaa22, emissive: 0xff8800, emissiveIntensity: 0.9, flatShading: true });
+
+    const s = 2.0;
+
+    // ══════════════════════════════════════════
+    //  HUMAN UPPER BODY
+    // ══════════════════════════════════════════
+
+    // Head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.22 * 1.5 * s, 0.25 * 1.5 * s, 0.22 * 1.5 * s), skin);
+    head.position.set(0, 2.3 * s, 0);
+    g.add(head);
+
+    // Egyptian headdress
+    const headdress = new THREE.Mesh(new THREE.BoxGeometry(0.28 * 2 * s, 0.12 * s, 0.28 * 2 * s), gold);
+    headdress.position.set(0, 2.55 * s, 0);
+    g.add(headdress);
+    const hdSideL = new THREE.Mesh(new THREE.BoxGeometry(0.06 * 2 * s, 0.45 * s, 0.06 * 2 * s), gold);
+    hdSideL.position.set(-0.28 * s, 2.2 * s, 0);
+    g.add(hdSideL);
+    const hdSideR = new THREE.Mesh(new THREE.BoxGeometry(0.06 * 2 * s, 0.45 * s, 0.06 * 2 * s), gold);
+    hdSideR.position.set(0.28 * s, 2.2 * s, 0);
+    g.add(hdSideR);
+    // Scorpion crest on headdress
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.15 * s, 0.06 * s), chitinLt);
+    crest.position.set(0, 2.68 * s, 0.1 * s);
+    g.add(crest);
+
+    // Amber eyes
+    const eyeGeo = new THREE.BoxGeometry(0.04 * 1.5 * s, 0.04 * 1.5 * s, 0.04 * 1.5 * s);
+    this._eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+    this._eyeL.position.set(-0.1 * s, 2.32 * s, 0.2 * s);
+    g.add(this._eyeL);
+    this._eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+    this._eyeR.position.set(0.1 * s, 2.32 * s, 0.2 * s);
+    g.add(this._eyeR);
+    // Kohl
+    const kohlGeo = new THREE.BoxGeometry(0.06 * 2 * s, 0.02, 0.06 * 2 * s);
+    const kohlL = new THREE.Mesh(kohlGeo, black);
+    kohlL.position.set(-0.1 * s, 2.3 * s, 0.21 * s);
+    g.add(kohlL);
+    const kohlR = new THREE.Mesh(kohlGeo, black);
+    kohlR.position.set(0.1 * s, 2.3 * s, 0.21 * s);
+    g.add(kohlR);
+
+    // Gold collar / necklace
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.35 * 2 * s, 0.1 * s, 0.35 * 2 * s), goldBright);
+    collar.position.set(0, 2.0 * s, 0);
+    g.add(collar);
+
+    // Torso (human female)
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.3 * 2 * s, 0.6 * s, 0.25 * 2 * s), skin);
+    torso.position.set(0, 1.65 * s, 0);
+    g.add(torso);
+    // Wrap / garment
+    const wrap = new THREE.Mesh(new THREE.BoxGeometry(0.31 * 2 * s, 0.3 * s, 0.26 * 2 * s), chitin);
+    wrap.position.set(0, 1.5 * s, 0);
+    g.add(wrap);
+
+    // Arms
+    this.leftArm = new THREE.Group();
+    this.leftArm.position.set(-0.42 * s, 1.85 * s, 0);
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1 * 2 * s, 0.55 * s, 0.1 * 2 * s), skin);
+    armL.position.y = -0.22 * s;
+    this.leftArm.add(armL);
+    const bracerL = new THREE.Mesh(new THREE.BoxGeometry(0.11 * 2 * s, 0.1 * s, 0.11 * 2 * s), gold);
+    bracerL.position.y = -0.42 * s;
+    this.leftArm.add(bracerL);
+    const handL = new THREE.Mesh(new THREE.BoxGeometry(0.08 * 1.5 * s, 0.08 * 1.5 * s, 0.08 * 1.5 * s), skinDk);
+    handL.position.y = -0.52 * s;
+    this.leftArm.add(handL);
+    this.leftArm.rotation.x = -0.5;
+    g.add(this.leftArm);
+
+    this.rightArm = new THREE.Group();
+    this.rightArm.position.set(0.42 * s, 1.85 * s, 0);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.1 * 2 * s, 0.55 * s, 0.1 * 2 * s), skin);
+    armR.position.y = -0.22 * s;
+    this.rightArm.add(armR);
+    const bracerR = new THREE.Mesh(new THREE.BoxGeometry(0.11 * 2 * s, 0.1 * s, 0.11 * 2 * s), gold);
+    bracerR.position.y = -0.42 * s;
+    this.rightArm.add(bracerR);
+    const handR = new THREE.Mesh(new THREE.BoxGeometry(0.08 * 1.5 * s, 0.08 * 1.5 * s, 0.08 * 1.5 * s), skinDk);
+    handR.position.y = -0.52 * s;
+    this.rightArm.add(handR);
+    this.rightArm.rotation.x = -0.5;
+    g.add(this.rightArm);
+
+    // ══════════════════════════════════════════
+    //  SCORPION LOWER BODY
+    // ══════════════════════════════════════════
+
+    // Abdomen — wide segmented body
+    const abdomen = new THREE.Mesh(new THREE.BoxGeometry(0.5 * 2 * s, 0.35 * s, 0.8 * s), chitin);
+    abdomen.position.set(0, 0.9 * s, -0.3 * s);
+    g.add(abdomen);
+    // Segmented lines
+    for (let i = 0; i < 4; i++) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.51 * 2 * s, 0.03, 0.03), chitinDk);
+      seg.position.set(0, 0.75 * s + i * 0.1 * s, -0.3 * s);
+      g.add(seg);
+    }
+    // Rear abdomen (tapers)
+    const rearAbd = new THREE.Mesh(new THREE.BoxGeometry(0.35 * 2 * s, 0.3 * s, 0.6 * s), chitinLt);
+    rearAbd.position.set(0, 0.85 * s, -0.9 * s);
+    g.add(rearAbd);
+
+    // 8 legs (4 pairs) — segmented chitin legs
+    for (let pair = 0; pair < 4; pair++) {
+      for (const sx of [-1, 1]) {
+        const legZ = -0.1 * s - pair * 0.3 * s;
+        const legGroup = new THREE.Group();
+        legGroup.position.set(sx * 0.55 * s, 0.75 * s, legZ);
+        // upper segment
+        const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.5 * s, 0.06 * s), chitin);
+        upperLeg.position.set(sx * 0.15 * s, -0.15 * s, 0);
+        upperLeg.rotation.z = sx * 0.6;
+        legGroup.add(upperLeg);
+        // lower segment
+        const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(0.04 * s, 0.5 * s, 0.04 * s), chitinDk);
+        lowerLeg.position.set(sx * 0.4 * s, -0.5 * s, 0);
+        lowerLeg.rotation.z = sx * -0.3;
+        legGroup.add(lowerLeg);
+        g.add(legGroup);
+      }
+    }
+
+    // ══════════════════════════════════════════
+    //  TAIL — large curved scorpion tail over back
+    // ══════════════════════════════════════════
+
+    this.tail = new THREE.Group();
+    this.tail.position.set(0, 1.2 * s, -1.1 * s);
+    // Tail segments curving upward and forward
+    const tailSegs = [
+      { y: 0, z: 0, h: 0.3, w: 0.18 },
+      { y: 0.35, z: 0.05, h: 0.3, w: 0.15 },
+      { y: 0.65, z: 0.15, h: 0.3, w: 0.13 },
+      { y: 0.9, z: 0.3, h: 0.25, w: 0.11 },
+      { y: 1.05, z: 0.5, h: 0.2, w: 0.09 },
+    ];
+    for (const seg of tailSegs) {
+      const piece = new THREE.Mesh(
+        new THREE.BoxGeometry(seg.w * s, seg.h * s, seg.w * s), chitin
+      );
+      piece.position.set(0, seg.y * s, seg.z * s);
+      this.tail.add(piece);
+    }
+    // Stinger
+    const stinger = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.15 * s, 0.06 * s), chitinDk);
+    stinger.position.set(0, 1.2 * s, 0.65 * s);
+    this.tail.add(stinger);
+    const stingerTip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04 * s, 0.08 * s, 0.04 * s),
+      new THREE.MeshLambertMaterial({ color: 0xff4400, emissive: 0xff2200, emissiveIntensity: 0.6, flatShading: true })
+    );
+    stingerTip.position.set(0, 1.28 * s, 0.68 * s);
+    this.tail.add(stingerTip);
+    g.add(this.tail);
+
+    // ══════════════════════════════════════════
+    //  PINCERS — two front claws
+    // ══════════════════════════════════════════
+
+    for (const sx of [-1, 1]) {
+      const pincer = new THREE.Group();
+      pincer.position.set(sx * 0.5 * s, 1.1 * s, 0.4 * s);
+      // arm
+      const pArm = new THREE.Mesh(new THREE.BoxGeometry(0.08 * s, 0.4 * s, 0.08 * s), chitin);
+      pArm.position.set(sx * 0.1 * s, -0.1 * s, 0);
+      pArm.rotation.z = sx * 0.4;
+      pincer.add(pArm);
+      // claw upper
+      const clawU = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.2 * s, 0.12 * s), chitinLt);
+      clawU.position.set(sx * 0.25 * s, -0.35 * s, 0.05 * s);
+      clawU.rotation.z = sx * 0.3;
+      pincer.add(clawU);
+      // claw lower
+      const clawD = new THREE.Mesh(new THREE.BoxGeometry(0.06 * s, 0.15 * s, 0.10 * s), chitin);
+      clawD.position.set(sx * 0.25 * s, -0.35 * s, -0.05 * s);
+      clawD.rotation.z = sx * 0.5;
+      pincer.add(clawD);
+      g.add(pincer);
+    }
+
+    // ══════════════════════════════════════════
+    //  HP BAR
+    // ══════════════════════════════════════════
+
+    const hpBarW = 1.6 * s;
+    this._hpBarFull = hpBarW;
+    const hpBg = new THREE.Mesh(new THREE.BoxGeometry(hpBarW + 0.1, 0.12, 0.05), M(0x111111));
+    hpBg.position.set(0, 2.85 * s, 0);
+    g.add(hpBg);
+    this._hpBar = new THREE.Mesh(
+      new THREE.BoxGeometry(hpBarW, 0.08, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0x44cc44 })
+    );
+    this._hpBar.position.set(0, 2.85 * s, 0.01);
+    g.add(this._hpBar);
+
+    return g;
+  }
+
+  activate() {
+    this.active = true;
+    this.state = 'chase';
+  }
+
+  _collideWalls(wallBoxes) {
+    if (!wallBoxes) return;
+    const px = this.mesh.position.x;
+    const pz = this.mesh.position.z;
+    const r = this._bossRadius;
+    for (const b of wallBoxes) {
+      const cx = Math.max(b.minX, Math.min(px, b.maxX));
+      const cz = Math.max(b.minZ, Math.min(pz, b.maxZ));
+      const dx = px - cx;
+      const dz = pz - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < r * r && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        const push = r - dist;
+        this.mesh.position.x += (dx / dist) * push;
+        this.mesh.position.z += (dz / dist) * push;
+      }
+    }
+  }
+
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
+  update(dt, playerPos, wallBoxes) {
+    if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
+
+    const dist = this.mesh.position.distanceTo(playerPos);
+    const dir = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
+    dir.y = 0;
+    const len = dir.length();
+    if (len > 0.01) dir.divideScalar(len);
+
+    // eye glow pulse
+    this._eyeGlow += dt;
+    const pulse = 0.6 + 0.4 * Math.sin(this._eyeGlow * 3);
+    this._eyeL.material.emissiveIntensity = pulse;
+    this._eyeR.material.emissiveIntensity = pulse;
+
+    // shockwave timer
+    this.shockwaveTimer -= dt;
+    if (this.shockwaveTimer <= 0 && this.state !== 'shockwave') {
+      this.state = 'shockwave';
+      this._shockwaveAnimTime = 0;
+      this.shockwaveTimer = CONFIG.SELKET_SHOCKWAVE_INTERVAL;
+    }
+
+    switch (this.state) {
+      case 'idle':
+        if (dist < this.aggroRange) this.state = 'chase';
+        break;
+
+      case 'chase':
+        // face player
+        this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+        if (dist < this.attackRange) {
+          this.state = 'attack';
+          this.hitDealt = false;
+          this._atkPhase = 1;
+          this._atkTime = 0;
+          break;
+        }
+        this.mesh.position.addScaledVector(dir, this.speed * dt);
+        this.mesh.position.y = 0;
+        break;
+
+      case 'attack':
+        this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+        this._atkTime += dt;
+        this._updateAttackAnim();
+        break;
+
+      case 'fleeing':
+        this.stingReloadTimer -= dt;
+        // move away from player
+        if (!this.fleeDir) {
+          this.fleeDir = dir.clone().negate();
+          this.fleeDir.x += (Math.random() - 0.5) * 0.5;
+          this.fleeDir.z += (Math.random() - 0.5) * 0.5;
+          this.fleeDir.normalize();
+        }
+        this.mesh.rotation.y = Math.atan2(-dir.x, -dir.z);
+        this.mesh.position.addScaledVector(this.fleeDir, CONFIG.SELKET_FLEE_SPEED * dt);
+        this.mesh.position.y = 0;
+        if (this.stingReloadTimer <= 0) {
+          this.state = 'chase';
+          this.fleeDir = null;
+        }
+        break;
+
+      case 'shockwave':
+        this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+        this._shockwaveAnimTime += dt;
+        // brief wind-up: raise tail high
+        const swP = Math.min(this._shockwaveAnimTime / 0.4, 1);
+        this.tail.rotation.x = -0.8 * swP;
+        if (this._shockwaveAnimTime >= 0.8) {
+          this.tail.rotation.x = 0;
+          if (this.onShockwave) this.onShockwave();
+          this.state = 'chase';
+        }
+        break;
+    }
+
+    // wall collision
+    this._collideWalls(wallBoxes);
+
+    // ── ANIMATION ──
+    const REST_ARM = -0.5;
+    const isMoving = this.state === 'chase' || this.state === 'fleeing';
+
+    const targetBlend = isMoving ? 1 : 0;
+    this._moveBlend += (targetBlend - this._moveBlend) * 4 * dt;
+    const mb = this._moveBlend;
+
+    // hit recoil
+    if (this._hitRecoil > 0) {
+      this._hitRecoil -= dt;
+      const recoilAmt = Math.max(0, this._hitRecoil / 0.3);
+      this.mesh.rotation.z = Math.sin(this._hitRecoil * 25) * 0.08 * recoilAmt;
+    } else {
+      this.mesh.rotation.z *= (1 - 6 * dt);
+    }
+
+    // walk cycle
+    if (isMoving) {
+      this._walkCycle += dt * 4;
+    } else {
+      this._walkCycle *= (1 - 2 * dt);
+    }
+
+    const t = Math.sin(this._walkCycle);
+
+    // idle sway
+    this._idleTime += dt * (1 - mb);
+    const sway = Math.sin(this._idleTime * 1.0);
+
+    // arms (when not attacking)
+    if (this.state !== 'attack' && this.state !== 'shockwave') {
+      const lArmTarget = REST_ARM - t * 0.15 * mb + sway * 0.04 * (1 - mb);
+      const rArmTarget = REST_ARM + t * 0.15 * mb + sway * 0.04 * (1 - mb);
+      this.leftArm.rotation.x += (lArmTarget - this.leftArm.rotation.x) * 6 * dt;
+      this.rightArm.rotation.x += (rArmTarget - this.rightArm.rotation.x) * 6 * dt;
+    }
+
+    // tail gentle sway (when not shockwave)
+    if (this.state !== 'shockwave') {
+      this.tail.rotation.x = Math.sin(this._idleTime * 0.6) * 0.05;
+      this.tail.rotation.z = Math.sin(this._walkCycle * 0.5) * 0.03 * mb;
+    }
+
+    // body bob while moving
+    this.mesh.position.y = Math.max(0, Math.abs(Math.sin(this._walkCycle * 2)) * 0.04) * mb;
+
+    // ── Update HP bar ──
+    const ratio = Math.max(0, this.hp / this.maxHp);
+    this._hpBar.scale.x = ratio;
+    this._hpBar.position.x = -(1 - ratio) * this._hpBarFull * 0.5;
+    if (ratio > 0.5) {
+      this._hpBar.material.color.setHex(0x44cc44);
+    } else if (ratio > 0.25) {
+      this._hpBar.material.color.setHex(0xcccc22);
+    } else {
+      this._hpBar.material.color.setHex(0xcc2222);
+    }
+  }
+
+  /** Sting attack animation — tail strikes forward */
+  _updateAttackAnim() {
+    const t = this._atkTime;
+    const REST = -0.5;
+
+    const WINDUP  = 0.3;
+    const STRIKE  = 0.1;
+    const FOLLOW  = 0.08;
+    const RECOVER = 0.25;
+
+    if (this._atkPhase === 1) {
+      const p = Math.min(t / WINDUP, 1);
+      const ease = p * p;
+      this.tail.rotation.x = -0.6 * ease;
+      this.leftArm.rotation.x = REST + (-1.2 - REST) * ease;
+      this.rightArm.rotation.x = REST + (-1.2 - REST) * ease;
+      if (t >= WINDUP) { this._atkPhase = 2; this._atkTime = 0; }
+
+    } else if (this._atkPhase === 2) {
+      const p = Math.min(t / STRIKE, 1);
+      const ease = 1 - (1 - p) * (1 - p);
+      this.tail.rotation.x = -0.6 + 1.2 * ease;
+      this.leftArm.rotation.x = -1.2 + 0.8 * ease;
+      this.rightArm.rotation.x = -1.2 + 0.8 * ease;
+      if (t >= STRIKE) { this._atkPhase = 3; this._atkTime = 0; }
+
+    } else if (this._atkPhase === 3) {
+      const p = Math.min(t / FOLLOW, 1);
+      this.tail.rotation.x = 0.6 - 0.3 * p;
+      if (t >= FOLLOW) { this._atkPhase = 4; this._atkTime = 0; }
+
+    } else if (this._atkPhase === 4) {
+      const p = Math.min(t / RECOVER, 1);
+      const ease = p * (2 - p);
+      this.tail.rotation.x = 0.3 * (1 - ease);
+      this.leftArm.rotation.x += (REST - this.leftArm.rotation.x) * ease;
+      this.rightArm.rotation.x += (REST - this.rightArm.rotation.x) * ease;
+      if (t >= RECOVER) {
+        this._atkPhase = 0;
+        this.tail.rotation.x = 0;
+        this.leftArm.rotation.x = REST;
+        this.rightArm.rotation.x = REST;
+        this.state = 'fleeing';
+        this.stingReloadTimer = CONFIG.SELKET_STING_RELOAD;
+        this.fleeDir = null;
+      }
+    }
+  }
+
+  getAttackDamage(playerPos) {
+    if (!this.alive || this.state !== 'attack' || this._atkPhase !== 2 || this.hitDealt) return 0;
+    const dist = this.mesh.position.distanceTo(playerPos);
+    if (dist < this.attackRange + 1.0) {
+      this.hitDealt = true;
+      return this.damage;
+    }
+    return 0;
+  }
+
+  takeDamage(amount) {
+    if (!this.alive) return;
+    this.hp -= amount;
+    this._hitRecoil = 0.3;
+
+    const mats = [];
+    this.mesh.traverse(c => {
+      if (c.isMesh && c.material && !mats.includes(c.material)) mats.push(c.material);
+    });
+    const origColors = mats.map(m => m.color.getHex());
+    mats.forEach(m => m.color.setHex(0xff4444));
+    setTimeout(() => mats.forEach((m, i) => m.color.setHex(origColors[i])), 80);
+
+    if (this.hp <= 0) this.die();
+  }
+
+  die() {
+    this.alive = false;
+    this.scene.remove(this.mesh);
+  }
+
+  getHpRatio() {
+    return Math.max(0, this.hp / this.maxHp);
+  }
+
+  remove() {
+    if (this.mesh) this.scene.remove(this.mesh);
+  }
+}
+
+/**
+ * SethBoss — God of Chaos. Dungeon 20 left corridor.
+ */
+export class SethBoss {
+  constructor(scene, position) {
+    this.scene = scene; this.alive = true; this.active = false;
+    this.name = 'SETH — GOD OF CHAOS';
+    this.maxHp = CONFIG.SETH_HP; this.hp = this.maxHp;
+    this.damage = CONFIG.SETH_DAMAGE; this.speed = CONFIG.SETH_SPEED;
+    this.attackRange = CONFIG.SETH_ATTACK_RANGE; this.aggroRange = CONFIG.SETH_AGGRO_RANGE;
+    this.gold = CONFIG.SETH_GOLD;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
+    this.state = 'idle'; this._atkPhase = 0; this._atkTime = 0; this.hitDealt = false;
+    this._walkCycle = 0; this._idleTime = 0; this._moveBlend = 0; this._hitRecoil = 0;
+    this._sandstormTimer = CONFIG.SETH_SANDSTORM_INTERVAL; this._chaosBoltTimer = 8;
+    this._sandstormActive = false; this._sandstormTime = 0; this._sandstormGroup = null; this._sandstormDmgTimer = 0;
+    this.chaosbolts = []; this._beamDamageQueue = 0;
+    this.mesh = this._buildSeth();
+    this.mesh.position.copy(position); this.mesh.position.y = 0;
+    scene.add(this.mesh); this.spawnPos = position.clone();
+  }
+
+  _buildSeth() {
+    const g = new THREE.Group();
+    const M = (c) => pixelMat(c, 'metal');
+    const darkRed = M(0x881122); const black = M(0x111111);
+    const gold = M(0xddaa33); const goldDk = M(0x997711); const skin = M(0x662222);
+    const eyeMat = new THREE.MeshLambertMaterial({ color: 0xff2200, emissive: 0xff0000, emissiveIntensity: 0.9, flatShading: true });
+    const s = 2.4;
+    // head
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.22*s, 0.22*s, 0.22*s), darkRed);
+    skull.position.y = 1.92*s; g.add(skull);
+    const snout1 = new THREE.Mesh(new THREE.BoxGeometry(0.12*s, 0.1*s, 0.18*s), darkRed);
+    snout1.position.set(0, 1.85*s, 0.18*s); g.add(snout1);
+    const snout2 = new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.08*s, 0.14*s), skin);
+    snout2.position.set(0, 1.82*s, 0.3*s); snout2.rotation.x = -0.2; g.add(snout2);
+    const snoutTip = new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.06*s, 0.1*s), skin);
+    snoutTip.position.set(0, 1.8*s, 0.4*s); snoutTip.rotation.x = -0.3; g.add(snoutTip);
+    for (const sx of [-1, 1]) {
+      const earBase = new THREE.Mesh(new THREE.BoxGeometry(0.06*s, 0.18*s, 0.06*s), darkRed);
+      earBase.position.set(sx*0.12*s, 2.12*s, -0.02*s); g.add(earBase);
+      const earTop = new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.12*s, 0.04*s), darkRed);
+      earTop.position.set(sx*0.12*s, 2.28*s, -0.02*s); g.add(earTop);
+      const earTip = new THREE.Mesh(new THREE.BoxGeometry(0.06*s, 0.06*s, 0.04*s), black);
+      earTip.position.set(sx*0.12*s, 2.36*s, -0.02*s); g.add(earTip);
+    }
+    const eyeGeo = new THREE.BoxGeometry(0.04*s, 0.04*s, 0.04*s);
+    g.add(Object.assign(new THREE.Mesh(eyeGeo, eyeMat), { position: new THREE.Vector3(-0.08*s, 1.95*s, 0.12*s) }));
+    g.add(Object.assign(new THREE.Mesh(eyeGeo, eyeMat), { position: new THREE.Vector3(0.08*s, 1.95*s, 0.12*s) }));
+    // torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.35*s, 0.8*s, 0.3*s), darkRed);
+    torso.position.y = 1.2*s; g.add(torso);
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.3*s, 0.3*s, 0.06*s), gold);
+    chest.position.set(0, 1.35*s, 0.18*s); g.add(chest);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.38*s, 0.08*s, 0.34*s), gold);
+    belt.position.y = 0.78*s; g.add(belt);
+    const kilt = new THREE.Mesh(new THREE.BoxGeometry(0.32*s, 0.3*s, 0.28*s), black);
+    kilt.position.y = 0.6*s; g.add(kilt);
+    // arms
+    this.leftArm = new THREE.Group();
+    this.leftArm.position.set(-0.28*s, 1.3*s, 0);
+    this.leftArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.55*s, 0.1*s), darkRed), { position: new THREE.Vector3(0, -0.22*s, 0) }));
+    this.leftArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.08*s, 0.08*s), skin), { position: new THREE.Vector3(0, -0.52*s, 0) }));
+    this.leftArm.rotation.x = -0.7; g.add(this.leftArm);
+    this.rightArm = new THREE.Group();
+    this.rightArm.position.set(0.28*s, 1.3*s, 0);
+    this.rightArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.55*s, 0.1*s), darkRed), { position: new THREE.Vector3(0, -0.22*s, 0) }));
+    this.rightArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.08*s, 0.08*s), skin), { position: new THREE.Vector3(0, -0.52*s, 0) }));
+    const scepter = new THREE.Mesh(new THREE.BoxGeometry(0.04*s, 0.8*s, 0.04*s), gold);
+    scepter.position.y = -0.8*s; this.rightArm.add(scepter);
+    const scepterHead = new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.08*s, 0.06*s), goldDk);
+    scepterHead.position.y = -1.2*s; this.rightArm.add(scepterHead);
+    this.rightArm.rotation.x = -0.7; g.add(this.rightArm);
+    // legs
+    this.leftLeg = new THREE.Group();
+    this.leftLeg.position.set(-0.12*s, 0.42*s, 0);
+    this.leftLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.5*s, 0.1*s), darkRed), { position: new THREE.Vector3(0, -0.2*s, 0) }));
+    this.leftLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.12*s, 0.06*s, 0.14*s), black), { position: new THREE.Vector3(0, -0.48*s, 0.02*s) }));
+    g.add(this.leftLeg);
+    this.rightLeg = new THREE.Group();
+    this.rightLeg.position.set(0.12*s, 0.42*s, 0);
+    this.rightLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.5*s, 0.1*s), darkRed), { position: new THREE.Vector3(0, -0.2*s, 0) }));
+    this.rightLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.12*s, 0.06*s, 0.14*s), black), { position: new THREE.Vector3(0, -0.48*s, 0.02*s) }));
+    g.add(this.rightLeg);
+    for (const sx of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.16*s, 0.08*s, 0.16*s), gold);
+      p.position.set(sx*0.3*s, 1.58*s, 0); g.add(p);
+    }
+    return g;
+  }
+
+  activate() { this.active = true; this.state = 'chase'; }
+
+  takeDamage(amount) {
+    if (!this.alive) return;
+    this.hp -= amount; this._hitRecoil = 0.3;
+    const mats = [];
+    this.mesh.traverse(c => { if (c.isMesh && c.material && !mats.includes(c.material)) mats.push(c.material); });
+    const orig = mats.map(m => m.color.getHex());
+    mats.forEach(m => m.color.setHex(0xff4444));
+    setTimeout(() => mats.forEach((m, i) => m.color.setHex(orig[i])), 80);
+    if (this.hp <= 0) this.die();
+  }
+
+  die() {
+    this.alive = false;
+    for (const b of this.chaosbolts) this.scene.remove(b.mesh);
+    this.chaosbolts.length = 0;
+    if (this._sandstormGroup) { this.scene.remove(this._sandstormGroup); this._sandstormGroup = null; }
+    this.scene.remove(this.mesh);
+  }
+
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
+  update(dt, playerPos) {
+    if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
+    const dist = this.mesh.position.distanceTo(playerPos);
+    const dir = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
+    dir.y = 0; const len = dir.length(); if (len > 0.01) dir.divideScalar(len);
+    this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+    this._sandstormTimer -= dt; this._chaosBoltTimer -= dt;
+    if (this._sandstormTimer <= 0 && !this._sandstormActive && this.state !== 'attack') {
+      this._sandstormTimer = CONFIG.SETH_SANDSTORM_INTERVAL;
+      this._sandstormActive = true; this._sandstormTime = 0; this._sandstormDmgTimer = 0;
+      const sg = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0xccaa66, transparent: true, opacity: 0.4 });
+      for (let i = 0; i < 12; i++) {
+        const a = (i/12)*Math.PI*2; const r = CONFIG.SETH_SANDSTORM_RANGE*0.6;
+        const s = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3, 0.5), mat.clone());
+        s.position.set(Math.cos(a)*r, 1.5, Math.sin(a)*r); s.rotation.y = a; sg.add(s);
+      }
+      sg.position.copy(this.mesh.position); this.scene.add(sg); this._sandstormGroup = sg;
+    }
+    if (this._sandstormActive) {
+      this._sandstormTime += dt; this._sandstormDmgTimer -= dt;
+      if (this._sandstormGroup) {
+        this._sandstormGroup.position.copy(this.mesh.position);
+        this._sandstormGroup.rotation.y += dt * 3;
+        const alpha = Math.max(0, 1 - this._sandstormTime / 3);
+        this._sandstormGroup.traverse(c => { if (c.isMesh && c.material.transparent) c.material.opacity = 0.4 * alpha; });
+      }
+      if (this._sandstormDmgTimer <= 0 && playerPos.distanceTo(this.mesh.position) < CONFIG.SETH_SANDSTORM_RANGE) {
+        this._beamDamageQueue += CONFIG.SETH_SANDSTORM_DAMAGE; this._sandstormDmgTimer = 1;
+      }
+      if (this._sandstormTime > 3) {
+        this._sandstormActive = false;
+        if (this._sandstormGroup) { this.scene.remove(this._sandstormGroup); this._sandstormGroup = null; }
+      }
+    }
+    if (this._chaosBoltTimer <= 0 && this.state !== 'attack') {
+      this._chaosBoltTimer = 8;
+      const origin = this.mesh.position.clone(); origin.y += 2.5;
+      const bDir = new THREE.Vector3().subVectors(playerPos, origin); bDir.y = 0; bDir.normalize();
+      const bMat = new THREE.MeshLambertMaterial({ color: 0xff2222, emissive: 0xcc0000, emissiveIntensity: 0.8, flatShading: true });
+      const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.6), bMat);
+      bolt.position.copy(origin); bolt.lookAt(origin.clone().add(bDir));
+      this.scene.add(bolt); this.chaosbolts.push({ mesh: bolt, dir: bDir, life: 4, hit: false });
+    }
+    for (let i = this.chaosbolts.length - 1; i >= 0; i--) {
+      const b = this.chaosbolts[i];
+      b.mesh.position.addScaledVector(b.dir, CONFIG.SETH_CHAOS_BOLT_SPEED * dt);
+      b.life -= dt;
+      if (!b.hit && b.mesh.position.distanceTo(playerPos) < 1.2) {
+        b.hit = true; this._beamDamageQueue += CONFIG.SETH_CHAOS_BOLT_DAMAGE;
+        this.scene.remove(b.mesh); this.chaosbolts.splice(i, 1); continue;
+      }
+      if (b.life <= 0) { this.scene.remove(b.mesh); this.chaosbolts.splice(i, 1); }
+    }
+    switch (this.state) {
+      case 'idle': if (dist < this.aggroRange) this.state = 'chase'; break;
+      case 'chase':
+        if (dist < this.attackRange) { this.state = 'attack'; this.hitDealt = false; this._atkPhase = 1; this._atkTime = 0; break; }
+        this.mesh.position.addScaledVector(dir, this.speed * dt); this.mesh.position.y = 0; break;
+      case 'attack': this._atkTime += dt; this._updateSethAttack(); break;
+    }
+    this._animateSeth(dt);
+  }
+
+  _updateSethAttack() {
+    const t = this._atkTime; const REST = -0.7;
+    const WINDUP = 0.3, STRIKE = 0.1, FOLLOW = 0.08, RECOVER = 0.25;
+    if (this._atkPhase === 1) {
+      const p = Math.min(t/WINDUP, 1);
+      this.rightArm.rotation.x = REST + (-2.6-REST)*p*p; this.leftArm.rotation.x = REST + (-2.4-REST)*p*p;
+      if (t >= WINDUP) { this._atkPhase = 2; this._atkTime = 0; }
+    } else if (this._atkPhase === 2) {
+      const p = Math.min(t/STRIKE, 1); const ease = 1-(1-p)*(1-p);
+      this.rightArm.rotation.x = -2.6 + 3.2*ease; this.leftArm.rotation.x = -2.4 + 3.0*ease;
+      if (t >= STRIKE) { this._atkPhase = 3; this._atkTime = 0; }
+    } else if (this._atkPhase === 3) {
+      if (t >= FOLLOW) { this._atkPhase = 4; this._atkTime = 0; }
+    } else if (this._atkPhase === 4) {
+      const p = Math.min(t/RECOVER, 1); const ease = p*(2-p);
+      this.rightArm.rotation.x = 0.75 + (REST-0.75)*ease; this.leftArm.rotation.x = 0.7 + (REST-0.7)*ease;
+      if (t >= RECOVER) { this._atkPhase = 0; this.rightArm.rotation.x = REST; this.leftArm.rotation.x = REST; this.state = 'chase'; }
+    }
+  }
+
+  _animateSeth(dt) {
+    const isMoving = this.state === 'chase';
+    this._moveBlend += ((isMoving?1:0) - this._moveBlend)*4*dt;
+    if (this._hitRecoil > 0) { this._hitRecoil -= dt; this.mesh.rotation.z = Math.sin(this._hitRecoil*25)*0.1*Math.max(0,this._hitRecoil/0.3); }
+    else this.mesh.rotation.z *= (1-6*dt);
+    if (isMoving) this._walkCycle += dt*4; else this._walkCycle *= (1-2*dt);
+    const t = Math.sin(this._walkCycle); this._idleTime += dt*(1-this._moveBlend);
+    if (this.state !== 'attack') {
+      this.leftLeg.rotation.x = t*0.4*this._moveBlend; this.rightLeg.rotation.x = -t*0.4*this._moveBlend;
+      const R=-0.7;
+      this.leftArm.rotation.x += (R-t*0.25*this._moveBlend-this.leftArm.rotation.x)*6*dt;
+      this.rightArm.rotation.x += (R+t*0.2*this._moveBlend-this.rightArm.rotation.x)*6*dt;
+    }
+  }
+
+  getAttackDamage(playerPos) {
+    let dmg = this._beamDamageQueue; this._beamDamageQueue = 0;
+    if (this.state === 'attack' && this._atkPhase === 2 && !this.hitDealt) {
+      if (this.mesh.position.distanceTo(playerPos) < this.attackRange+1.5) { this.hitDealt = true; dmg += this.damage; }
+    }
+    return dmg;
+  }
+  getHpRatio() { return Math.max(0, this.hp / this.maxHp); }
+  remove() {
+    for (const b of this.chaosbolts) this.scene.remove(b.mesh); this.chaosbolts.length = 0;
+    if (this._sandstormGroup) { this.scene.remove(this._sandstormGroup); this._sandstormGroup = null; }
+    if (this.mesh) this.scene.remove(this.mesh);
+  }
+}
+
+/**
+ * HorusBoss — God of War. Dungeon 20 right corridor.
+ */
+export class HorusBoss {
+  constructor(scene, position) {
+    this.scene = scene; this.alive = true; this.active = false;
+    this.name = 'HORUS — GOD OF WAR';
+    this.maxHp = CONFIG.HORUS_HP; this.hp = this.maxHp;
+    this.damage = CONFIG.HORUS_DAMAGE; this.speed = CONFIG.HORUS_SPEED;
+    this.attackRange = CONFIG.HORUS_ATTACK_RANGE; this.aggroRange = CONFIG.HORUS_AGGRO_RANGE;
+    this.gold = CONFIG.HORUS_GOLD;
+    { const dm = CONFIG._diffMult; if (dm) { this.maxHp = Math.round(this.maxHp * dm.bossHp); this.hp = this.maxHp; this.damage *= dm.bossDmg; } }
+    initBossBurn(this);
+    this.state = 'idle'; this._atkPhase = 0; this._atkTime = 0; this._slashSide = 1; this.hitDealt = false;
+    this._walkCycle = 0; this._idleTime = 0; this._moveBlend = 0; this._hitRecoil = 0;
+    this._solarBeamTimer = CONFIG.HORUS_SOLAR_BEAM_INTERVAL; this._diveTimer = 20;
+    this._diving = false; this._diveTime = 0; this._diveTarget = new THREE.Vector3();
+    this._beamDamageQueue = 0; this._solarBeams = [];
+    this.mesh = this._buildHorus();
+    this.mesh.position.copy(position); this.mesh.position.y = 0;
+    scene.add(this.mesh); this.spawnPos = position.clone();
+  }
+
+  _buildHorus() {
+    const g = new THREE.Group();
+    const M = (c) => pixelMat(c, 'metal');
+    const gold = M(0xddaa33); const goldBright = M(0xffcc33); const goldDk = M(0x997711);
+    const blue = M(0x2244aa); const white = M(0xeeeedd); const black = M(0x111111);
+    const eyeMat = new THREE.MeshLambertMaterial({ color: 0xffcc00, emissive: 0xffaa00, emissiveIntensity: 0.9, flatShading: true });
+    const s = 2.3;
+    // falcon head
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.2*s, 0.2*s, 0.2*s), white);
+    skull.position.y = 1.92*s; g.add(skull);
+    const beak1 = new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.06*s, 0.16*s), goldDk);
+    beak1.position.set(0, 1.88*s, 0.16*s); g.add(beak1);
+    const beakTip = new THREE.Mesh(new THREE.BoxGeometry(0.06*s, 0.04*s, 0.1*s), goldDk);
+    beakTip.position.set(0, 1.86*s, 0.28*s); beakTip.rotation.x = -0.15; g.add(beakTip);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(0.24*s, 0.1*s, 0.24*s), blue);
+    crown.position.y = 2.06*s; g.add(crown);
+    const crownGold = new THREE.Mesh(new THREE.BoxGeometry(0.26*s, 0.04*s, 0.26*s), goldBright);
+    crownGold.position.y = 2.12*s; g.add(crownGold);
+    for (const sx of [-1, 1]) {
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.06*s, 0.3*s, 0.06*s), blue);
+      flap.position.set(sx*0.14*s, 1.8*s, -0.02*s); g.add(flap);
+    }
+    const eyeGeo = new THREE.BoxGeometry(0.04*s, 0.04*s, 0.04*s);
+    g.add(Object.assign(new THREE.Mesh(eyeGeo, eyeMat), { position: new THREE.Vector3(-0.08*s, 1.95*s, 0.1*s) }));
+    g.add(Object.assign(new THREE.Mesh(eyeGeo, eyeMat), { position: new THREE.Vector3(0.08*s, 1.95*s, 0.1*s) }));
+    const mL = new THREE.Mesh(new THREE.BoxGeometry(0.03*s, 0.08*s, 0.02*s), black);
+    mL.position.set(-0.1*s, 1.88*s, 0.11*s); g.add(mL);
+    const mR = new THREE.Mesh(new THREE.BoxGeometry(0.03*s, 0.08*s, 0.02*s), black);
+    mR.position.set(0.1*s, 1.88*s, 0.11*s); g.add(mR);
+    // torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.34*s, 0.75*s, 0.28*s), gold);
+    torso.position.y = 1.2*s; g.add(torso);
+    const chestEye = new THREE.Mesh(new THREE.BoxGeometry(0.12*s, 0.08*s, 0.04*s), blue);
+    chestEye.position.set(0, 1.3*s, 0.16*s); g.add(chestEye);
+    const chestPupil = new THREE.Mesh(new THREE.BoxGeometry(0.04*s, 0.04*s, 0.04*s), eyeMat);
+    chestPupil.position.set(0, 1.3*s, 0.18*s); g.add(chestPupil);
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36*s, 0.08*s, 0.32*s), goldBright);
+    belt.position.y = 0.8*s; g.add(belt);
+    const kilt = new THREE.Mesh(new THREE.BoxGeometry(0.3*s, 0.28*s, 0.26*s), blue);
+    kilt.position.y = 0.62*s; g.add(kilt);
+    // wings
+    for (const sx of [-1, 1]) {
+      const w1 = new THREE.Mesh(new THREE.BoxGeometry(0.04*s, 0.6*s, 0.3*s), white);
+      w1.position.set(sx*0.2*s, 1.2*s, -0.2*s); w1.rotation.z = sx*-0.1; g.add(w1);
+      const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.03*s, 0.5*s, 0.2*s), M(0xccccbb));
+      w2.position.set(sx*0.24*s, 1.0*s, -0.3*s); w2.rotation.z = sx*-0.15; g.add(w2);
+    }
+    // arms with khopesh
+    this.leftArm = new THREE.Group();
+    this.leftArm.position.set(-0.26*s, 1.3*s, 0);
+    this.leftArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.5*s, 0.1*s), gold), { position: new THREE.Vector3(0,-0.2*s,0) }));
+    this.leftArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.08*s, 0.08*s), M(0xccbb99)), { position: new THREE.Vector3(0,-0.48*s,0) }));
+    this.leftArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.03*s, 0.5*s, 0.03*s), goldBright), { position: new THREE.Vector3(0,-0.75*s,0) }));
+    const kLC = new THREE.Mesh(new THREE.BoxGeometry(0.03*s, 0.03*s, 0.12*s), goldBright);
+    kLC.position.set(0, -1.0*s, 0.06*s); this.leftArm.add(kLC);
+    this.leftArm.rotation.x = -0.7; g.add(this.leftArm);
+    this.rightArm = new THREE.Group();
+    this.rightArm.position.set(0.26*s, 1.3*s, 0);
+    this.rightArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.5*s, 0.1*s), gold), { position: new THREE.Vector3(0,-0.2*s,0) }));
+    this.rightArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.08*s, 0.08*s, 0.08*s), M(0xccbb99)), { position: new THREE.Vector3(0,-0.48*s,0) }));
+    this.rightArm.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.03*s, 0.5*s, 0.03*s), goldBright), { position: new THREE.Vector3(0,-0.75*s,0) }));
+    const kRC = new THREE.Mesh(new THREE.BoxGeometry(0.03*s, 0.03*s, 0.12*s), goldBright);
+    kRC.position.set(0, -1.0*s, 0.06*s); this.rightArm.add(kRC);
+    this.rightArm.rotation.x = -0.7; g.add(this.rightArm);
+    // legs
+    this.leftLeg = new THREE.Group();
+    this.leftLeg.position.set(-0.12*s, 0.44*s, 0);
+    this.leftLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.5*s, 0.1*s), gold), { position: new THREE.Vector3(0,-0.2*s,0) }));
+    this.leftLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.12*s, 0.06*s, 0.14*s), goldDk), { position: new THREE.Vector3(0,-0.48*s,0.02*s) }));
+    g.add(this.leftLeg);
+    this.rightLeg = new THREE.Group();
+    this.rightLeg.position.set(0.12*s, 0.44*s, 0);
+    this.rightLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.1*s, 0.5*s, 0.1*s), gold), { position: new THREE.Vector3(0,-0.2*s,0) }));
+    this.rightLeg.add(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.12*s, 0.06*s, 0.14*s), goldDk), { position: new THREE.Vector3(0,-0.48*s,0.02*s) }));
+    g.add(this.rightLeg);
+    for (const sx of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.16*s, 0.08*s, 0.16*s), goldBright);
+      p.position.set(sx*0.28*s, 1.56*s, 0); g.add(p);
+    }
+    return g;
+  }
+
+  activate() { this.active = true; this.state = 'chase'; }
+
+  takeDamage(amount) {
+    if (!this.alive) return;
+    this.hp -= amount; this._hitRecoil = 0.3;
+    const mats = [];
+    this.mesh.traverse(c => { if (c.isMesh && c.material && !mats.includes(c.material)) mats.push(c.material); });
+    const orig = mats.map(m => m.color.getHex());
+    mats.forEach(m => m.color.setHex(0xff4444));
+    setTimeout(() => mats.forEach((m, i) => m.color.setHex(orig[i])), 80);
+    if (this.hp <= 0) this.die();
+  }
+
+  die() {
+    this.alive = false;
+    for (const b of this._solarBeams) this.scene.remove(b.mesh);
+    this._solarBeams.length = 0;
+    this.scene.remove(this.mesh);
+  }
+
+  applyBurn(damage, interval, duration) { applyBossBurn(this, damage, interval, duration); }
+
+  update(dt, playerPos) {
+    if (!this.alive || !this.active) return;
+    tickBossBurn(this, dt); if (!this.alive) return;
+    const dist = this.mesh.position.distanceTo(playerPos);
+    const dir = new THREE.Vector3().subVectors(playerPos, this.mesh.position);
+    dir.y = 0; const len = dir.length(); if (len > 0.01) dir.divideScalar(len);
+    // dive
+    if (this._diving) {
+      this._diveTime += dt;
+      if (this._diveTime < 0.5) this.mesh.position.y = this._diveTime * 16;
+      else if (this._diveTime < 1.0) {
+        const p = (this._diveTime-0.5)/0.5;
+        this.mesh.position.y = 8*(1-p*p);
+        this.mesh.position.x += (this._diveTarget.x-this.mesh.position.x)*6*dt;
+        this.mesh.position.z += (this._diveTarget.z-this.mesh.position.z)*6*dt;
+      } else {
+        this.mesh.position.y = 0; this._diving = false; this.state = 'chase';
+        if (this.mesh.position.distanceTo(playerPos) < 4) this._beamDamageQueue += CONFIG.HORUS_DIVE_DAMAGE;
+      }
+      this._animateHorus(dt); this._updateHorusSolarBeams(dt, playerPos); return;
+    }
+    this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+    this._solarBeamTimer -= dt; this._diveTimer -= dt;
+    if (this._solarBeamTimer <= 0 && this.state !== 'attack') {
+      this._solarBeamTimer = CONFIG.HORUS_SOLAR_BEAM_INTERVAL;
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffcc33, emissive: 0xffaa00, emissiveIntensity: 0.8, transparent: true, opacity: 0.8, flatShading: true });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.8, 30, 0.8), mat);
+      beam.position.set(playerPos.x, 15, playerPos.z);
+      this.scene.add(beam);
+      this._solarBeams.push({ mesh: beam, life: 1.5, hitTimer: 0, pos: playerPos.clone() });
+    }
+    if (this._diveTimer <= 0 && this.state !== 'attack') {
+      this._diveTimer = 20; this._diving = true; this._diveTime = 0;
+      this._diveTarget.copy(playerPos); this.state = 'idle'; return;
+    }
+    this._updateHorusSolarBeams(dt, playerPos);
+    switch (this.state) {
+      case 'idle': if (dist < this.aggroRange) this.state = 'chase'; break;
+      case 'chase':
+        if (dist < this.attackRange) { this.state = 'attack'; this.hitDealt = false; this._atkPhase = 1; this._atkTime = 0; this._slashSide *= -1; break; }
+        this.mesh.position.addScaledVector(dir, this.speed * dt); this.mesh.position.y = 0; break;
+      case 'attack': this._atkTime += dt; this._updateHorusAttack(); break;
+    }
+    this._animateHorus(dt);
+  }
+
+  _updateHorusSolarBeams(dt, playerPos) {
+    for (let i = this._solarBeams.length-1; i >= 0; i--) {
+      const b = this._solarBeams[i];
+      b.life -= dt; b.hitTimer -= dt;
+      b.mesh.material.opacity = Math.max(0, b.life/1.5*0.8);
+      if (b.hitTimer <= 0) { b.hitTimer = 0.5; if (playerPos.distanceTo(b.pos) < 2.5) this._beamDamageQueue += CONFIG.HORUS_SOLAR_BEAM_DAMAGE; }
+      if (b.life <= 0) { this.scene.remove(b.mesh); this._solarBeams.splice(i, 1); }
+    }
+  }
+
+  _updateHorusAttack() {
+    const t = this._atkTime; const REST = -0.7; const side = this._slashSide;
+    const WINDUP = 0.18, STRIKE = 0.08, RECOVER = 0.18;
+    const arm = side > 0 ? this.rightArm : this.leftArm;
+    if (this._atkPhase === 1) {
+      const p = Math.min(t/WINDUP, 1);
+      arm.rotation.x = REST + (-0.6-REST)*p*p; arm.rotation.z = -side*1.2*p*p;
+      if (t >= WINDUP) { this._atkPhase = 2; this._atkTime = 0; }
+    } else if (this._atkPhase === 2) {
+      const p = Math.min(t/STRIKE, 1); const ease = 1-(1-p)*(1-p);
+      arm.rotation.x = -0.6 + 0.4*ease; arm.rotation.z = -side*1.2 + side*2.4*ease;
+      if (t >= STRIKE) { this._atkPhase = 3; this._atkTime = 0; }
+    } else if (this._atkPhase === 3) {
+      const p = Math.min(t/RECOVER, 1); const ease = p*(2-p);
+      arm.rotation.x += (REST-arm.rotation.x)*ease; arm.rotation.z = side*1.2*(1-ease);
+      if (t >= RECOVER) { this._atkPhase = 0; arm.rotation.x = REST; arm.rotation.z = 0; this.state = 'chase'; }
+    }
+  }
+
+  _animateHorus(dt) {
+    const isMoving = this.state === 'chase';
+    this._moveBlend += ((isMoving?1:0)-this._moveBlend)*4*dt;
+    if (this._hitRecoil > 0) { this._hitRecoil -= dt; this.mesh.rotation.z = Math.sin(this._hitRecoil*25)*0.1*Math.max(0,this._hitRecoil/0.3); }
+    else this.mesh.rotation.z *= (1-6*dt);
+    if (isMoving) this._walkCycle += dt*5; else this._walkCycle *= (1-2*dt);
+    const t = Math.sin(this._walkCycle); this._idleTime += dt*(1-this._moveBlend);
+    if (this.state !== 'attack') {
+      this.leftLeg.rotation.x = t*0.4*this._moveBlend; this.rightLeg.rotation.x = -t*0.4*this._moveBlend;
+      const R=-0.7;
+      this.leftArm.rotation.x += (R-t*0.25*this._moveBlend-this.leftArm.rotation.x)*6*dt;
+      this.rightArm.rotation.x += (R+t*0.2*this._moveBlend-this.rightArm.rotation.x)*6*dt;
+    }
+  }
+
+  getAttackDamage(playerPos) {
+    let dmg = this._beamDamageQueue; this._beamDamageQueue = 0;
+    if (this.state === 'attack' && this._atkPhase === 2 && !this.hitDealt) {
+      if (this.mesh.position.distanceTo(playerPos) < this.attackRange+0.5) { this.hitDealt = true; dmg += this.damage; }
+    }
+    return dmg;
+  }
+  getHpRatio() { return Math.max(0, this.hp / this.maxHp); }
+  remove() {
+    for (const b of this._solarBeams) this.scene.remove(b.mesh); this._solarBeams.length = 0;
     if (this.mesh) this.scene.remove(this.mesh);
   }
 }

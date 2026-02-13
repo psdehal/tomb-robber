@@ -70,16 +70,9 @@ export class Shop {
         player._speedTimer = 60;
         break;
       case 'acid':
-        player.bonusDamage = (player.bonusDamage || 0) + item.value;
-        player._poisonTimer = 60;
-        break;
       case 'molotov':
-        player.bonusDamage = (player.bonusDamage || 0) + 8;
-        player._poisonTimer = 30;
-        break;
       case 'cyanide':
-        player.bonusDamage = (player.bonusDamage || 0) + 15;
-        player._poisonTimer = 10;
+        player.inventory.push({ id: item.id, name: item.name, effect: item.effect, value: item.value });
         break;
       case 'equip_armor':
         player.equipArmor(item.value);
